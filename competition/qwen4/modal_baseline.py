@@ -97,7 +97,7 @@ def wait_until_ready(server: subprocess.Popen, timeout: int = 240) -> None:
     raise TimeoutError("llama-server did not become ready")
 
 
-@app.function(image=image, gpu=GPU, cpu=4, memory=24_576, ephemeral_disk=80_000, timeout=30 * 60)
+@app.function(image=image, gpu=GPU, cpu=4, memory=24_576, timeout=30 * 60)
 def evaluate_variant(label: str, seed: int, limit: int) -> dict:
     variant = VARIANTS[label]
     with tempfile.TemporaryDirectory() as directory_name:
