@@ -1,0 +1,34 @@
+# The runner sets the local text-only checkpoint, dataset, output path and step count.
+attn_implementation: sdpa
+trust_remote_code: false
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.0
+lora_target_modules: [q_proj, k_proj, v_proj, o_proj]
+moe_balancing: none
+use_grouped_gemm: false
+use_liger_kernel: false
+bf16: true
+gradient_checkpointing: true
+packing: false
+padding_free: false
+max_length: 1024
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+seed: 42
+data_seed: 42
+learning_rate: 0.0001
+lr_scheduler_type: cosine
+logging_steps: 1
+report_to: none
+eval_strategy: "no"
+save_strategy: steps
+save_total_limit: 1
+save_only_model: true
+test_size: 0.02
+conversation_field: messages
+tools_field: tools
+reasoning_effort_field: reasoning_effort
+train_on_completions_only: true
+assistant_message_template: "<|im_start|>assistant\n"

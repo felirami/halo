@@ -4,7 +4,7 @@ import argparse
 import json
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from functools import partial
 from typing import Any
@@ -60,6 +60,8 @@ class Task:
     prompt: str
     steps: tuple[Step, ...]
     answer: str
+    tools: tuple[dict, ...] | None = None
+    system_message: str = SYSTEM_MESSAGE
 
 
 @dataclass(frozen=True)
@@ -172,7 +174,7 @@ def tasks() -> list[Task]:
 
 
 def evaluate(task: Task, complete: Callable[[list[dict]], dict]) -> Outcome:
-    messages = [{"role": "system", "content": SYSTEM_MESSAGE}, {"role": "user", "content": task.prompt}]
+    messages = [{"role": "system", "content": task.system_message}, {"role": "user", "content": task.prompt}]
     for index, step in enumerate(task.steps):
         response = complete(messages)
         calls = response.get("tool_calls") or []
@@ -204,12 +206,12 @@ def evaluate(task: Task, complete: Callable[[list[dict]], dict]) -> Outcome:
     return Outcome(matched, True, True)
 
 
-def chat_request(endpoint: str, model: str, seed: int, messages: list[dict]) -> dict:
+def chat_request(endpoint: str, model: str, seed: int, messages: list[dict], *, tools: Sequence[dict] = TOOLS) -> dict:
     payload = json.dumps(
         {
             "model": model,
             "messages": messages,
-            "tools": TOOLS,
+            "tools": tools,
             "tool_choice": "auto",
             "parallel_tool_calls": False,
             "temperature": 0,
@@ -328,8 +330,8 @@ def run(endpoint: str, model: str, seed: int, limit: int, cases: list[Task] | No
     if not 1 <= limit <= len(cases):
         raise ValueError(f"Expected between 1 and {len(cases)} tasks, received {limit}")
     results = []
-    complete = partial(chat_request, endpoint, model, seed)
     for task in cases[:limit]:
+        complete = partial(chat_request, endpoint, model, seed, tools=TOOLS if task.tools is None else task.tools)
         started = time.perf_counter()
         outcome = evaluate(task, complete)
         results.append({"task": task.name, **asdict(outcome), "seconds": time.perf_counter() - started})

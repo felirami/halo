@@ -73,6 +73,12 @@ Under gradient checkpointing the recompute reuses the forward's QSA selection an
 
 PEFT adapts attention (`q_proj`, `k_proj`, `v_proj`, `o_proj`) and GatedDeltaNet (`in_proj_qkv`, `in_proj_z`, `in_proj_a`, `in_proj_b`, `out_proj`); routed experts take Halo's native expert LoRA under EP ([PEFT](../optimization/peft.md)). An adapter on `indexer.index_qk_proj` never gets a gradient: the indexer's top-k is a boolean selection, in transformers as here. List targets explicitly, as the LoRA recipe does. The merged-save GPU rows adapt the attention projections and experts; the GatedDeltaNet projections ran through the EP8 recipe.
 
+### Qwen 4 35B tool-use recipe
+
+`competition/qwen4/qwen4_sft.py` registers the Qwen 4 MoE text loader for the competition image's Transformers 5.24.1. The backport uses the Transformers 5.26.0 text model and the existing `qwen4_exp_text` checkpoint conversion. `competition/qwen4/modal_lora.py` stages the pinned `Qwen/Qwen4-35B-A3B` checkpoint and presents its text config and compatibility tokenizer to Halo SFT.
+
+The recipe uses SDPA and unpacked text rows on one GPU. It trains rank-16 LoRA on the four full-attention projections. `competition/qwen4/modal_lora_eval.py` converts the exported PEFT adapter to GGUF and runs paired tool-call evaluations with llama.cpp.
+
 ## Balancing
 
 The router has no bias slot. On the family's own head `moe_balancing: auto` resolves to `aux_loss`. The Liger spec declares the head's in-head aux loss, so under the fused loss `output_router_logits` is refused and `auto` resolves to `none` with a warning; pick `bias_update_transient` (trainer-only, no export carries the bias) or `none` explicitly. `bias_update` raises ([Callbacks](../training-methods/callbacks.md#moe-balancing-modes)).

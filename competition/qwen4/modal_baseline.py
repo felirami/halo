@@ -105,7 +105,7 @@ def cuda_devices() -> str:
 
 
 def evaluate_checkpoint(
-    checkpoint: Path, seed: int, limit: int, suites: dict[str, list[Task]]
+    checkpoint: Path, seed: int, limit: int, suites: dict[str, list[Task]], *, adapter: Path | None = None
 ) -> tuple[float, dict[str, dict]]:
     command = [
         SERVER,
@@ -131,6 +131,10 @@ def evaluate_checkpoint(
         "--reasoning",
         "off",
     ]
+    if adapter is not None:
+        if not adapter.is_file():
+            raise FileNotFoundError(adapter)
+        command.extend(("--lora", str(adapter)))
     with (
         tempfile.TemporaryFile() as server_log,
         subprocess.Popen(command, stdout=server_log, stderr=subprocess.STDOUT) as server,
@@ -139,6 +143,11 @@ def evaluate_checkpoint(
             started = time.perf_counter()
             wait_until_ready(server)
             load_seconds = time.perf_counter() - started
+            if adapter is not None:
+                with urlopen(f"{ENDPOINT}/lora-adapters", timeout=5) as response:
+                    loaded = json.load(response)
+                if len(loaded) != 1 or loaded[0]["path"] != str(adapter) or loaded[0]["scale"] != 1:
+                    raise RuntimeError(f"llama-server did not activate the requested adapter at scale 1: {loaded!r}")
             reports = {name: run(ENDPOINT, "qwen4", seed, limit, cases) for name, cases in suites.items()}
         except Exception:
             log_end = server_log.seek(0, SEEK_END)
