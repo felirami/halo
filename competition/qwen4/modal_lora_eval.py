@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 import modal
@@ -29,6 +30,7 @@ BASE_BYTES = 20_513_271_136
 DEPLOYMENT_BYTES = 21_000_000_000
 BASE_CONFIG = STORAGE / "qwen4-hf" / MODEL_REVISION / "config.json"
 RUNS = STORAGE / "qwen4-tool-lora"
+REFINEMENT_SUITES = ("refine-dev", "refine-fresh")
 
 app = modal.App("halo-qwen4-lora-eval")
 volume = modal.Volume.from_name("halo-qwen4-experiments")
@@ -113,6 +115,20 @@ def convert_adapter(adapter: Path, config: Path, output: Path) -> None:
         )
 
 
+def require_score_adapter(path: str, base_bytes: int, sha256: str | None) -> Path:
+    adapter = require_run_path(path)
+    if not 0 < adapter.stat().st_size <= DEPLOYMENT_BYTES - base_bytes:
+        raise ValueError("The GGUF adapter must fit beside the base within 21 GB")
+    if sha256 is not None and file_sha256(adapter) != sha256:
+        raise ValueError(f"The GGUF adapter changed after export: {path}")
+    return adapter
+
+
+def case_manifest_sha256(cases: list[Task]) -> str:
+    data = json.dumps([asdict(case) for case in cases], separators=(",", ":"), sort_keys=True)
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
 @app.function(image=export_image, volumes={str(STORAGE): volume}, cpu=2, memory=4096, timeout=300, max_containers=1)
 def export_adapter(adapter_path: str) -> dict:
     folder = require_run_path(adapter_path)
@@ -160,15 +176,27 @@ def export_adapter(adapter_path: str) -> dict:
     timeout=30 * 60,
     scaledown_window=2,
 )
-def score_adapter(adapter_path: str, suite: str, suites: dict[str, list[Task]], seed: int, compare_base: bool) -> dict:
+def score_adapter(
+    adapter_path: str,
+    suite: str,
+    suites: dict[str, list[Task]],
+    seed: int,
+    compare_base: bool,
+    adapter_sha256: str | None = None,
+    reference_adapter: dict | None = None,
+    extra_adapters: tuple[dict, ...] = (),
+) -> dict:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    adapter = require_run_path(adapter_path)
     base_bytes = BASE.stat().st_size
     if base_bytes != BASE_BYTES:
         raise ValueError("The private GGUF differs in size from the paired baseline")
+    adapter = require_score_adapter(adapter_path, base_bytes, adapter_sha256)
     adapter_bytes = adapter.stat().st_size
-    if not 0 < adapter_bytes <= DEPLOYMENT_BYTES - base_bytes:
-        raise ValueError("The GGUF adapter must fit beside the base within 21 GB")
+    arms = {"base": None} if compare_base else {}
+    if reference_adapter is not None:
+        arms["reference"] = require_score_adapter(reference_adapter["file"], base_bytes, reference_adapter["sha256"])
+    arms["adapted"] = adapter
+    extra_paths = [require_score_adapter(extra["file"], base_bytes, extra["sha256"]) for extra in extra_adapters]
     report = {
         "llama_build": LLAMA_BUILD,
         "llama_revision": LLAMA_REVISION,
@@ -194,15 +222,21 @@ def score_adapter(adapter_path: str, suite: str, suites: dict[str, list[Task]], 
         if local_base.stat().st_size != base_bytes:
             raise OSError("The staged GGUF copy is incomplete")
         report["stage_seconds"] = time.perf_counter() - started
-        if compare_base:
-            logger.info("Scoring the base model on %s", ", ".join(suites))
-            base_load, base_scores = evaluate_checkpoint(local_base, seed, limit, suites)
-            for name, scores in base_scores.items():
-                reports[name]["base"] = {"load_seconds": base_load, **scores}
-        logger.info("Scoring the base with LoRA on %s", ", ".join(suites))
-        lora_load, lora_scores = evaluate_checkpoint(local_base, seed, limit, suites, adapter=adapter)
-        for name, scores in lora_scores.items():
-            reports[name]["adapted"] = {"load_seconds": lora_load, "adapter_scale": 1, **scores}
+        for arm, selected in arms.items():
+            logger.info("Scoring %s on %s", arm, ", ".join(suites))
+            elapsed, arm_scores = evaluate_checkpoint(local_base, seed, limit, suites, adapter=selected)
+            for name, scores in arm_scores.items():
+                reports[name][arm] = {"load_seconds": elapsed, **scores}
+                if selected is not None:
+                    reports[name][arm]["adapter_scale"] = 1
+        if extra_paths:
+            report["extra_adapted"] = []
+            for index, (extra, selected) in enumerate(zip(extra_adapters, extra_paths, strict=True), start=2):
+                logger.info("Scoring candidate %d on %s", index, suite)
+                elapsed, scores = evaluate_checkpoint(local_base, seed, limit, suites, adapter=selected)
+                report["extra_adapted"].append(
+                    {"adapter": extra, "score": {"load_seconds": elapsed, "adapter_scale": 1, **scores[suite]}}
+                )
     report["suites"] = reports
     if len(reports) == 1:
         report.update(reports[suite])
@@ -212,24 +246,52 @@ def score_adapter(adapter_path: str, suite: str, suites: dict[str, list[Task]], 
 def suite_cases(suite: str) -> list[Task]:
     if suite == "smoke":
         return tasks()[:1]
-    from tool_data import confirmation_tasks, dev_tasks, fresh_tasks  # noqa: PLC0415 - optional for a load smoke
+    if suite == "refine-dev":
+        from tool_refine_data import refinement_dev_tasks  # noqa: PLC0415 - only the dev editor needs this suite
 
-    sources = {"dev": dev_tasks, "fresh": fresh_tasks, "confirmation": confirmation_tasks}
-    if suite not in sources:
-        raise ValueError("Choose smoke, dev, fresh or confirmation")
-    cases = sources[suite]()
-    if suite in ("fresh", "confirmation") and len(cases) != 40:
+        cases = refinement_dev_tasks()
+    elif suite == "refine-fresh":
+        from tool_refine_holdout import refinement_holdout_tasks  # noqa: PLC0415 - only load the selected suite
+
+        cases = refinement_holdout_tasks()
+    else:
+        from tool_data import confirmation_tasks, dev_tasks, fresh_tasks  # noqa: PLC0415 - optional for a load smoke
+
+        sources = {"dev": dev_tasks, "fresh": fresh_tasks, "confirmation": confirmation_tasks}
+        if suite not in sources:
+            raise ValueError("Choose smoke, dev, fresh, confirmation, heldout, refine-dev or refine-fresh")
+        cases = sources[suite]()
+    if suite in ("fresh", "confirmation", "refine-fresh") and len(cases) != 40:
         raise ValueError(f"{suite} must score all 40 held-out tasks")
+    if not cases or len({case.name for case in cases}) != len(cases):
+        raise ValueError(f"{suite} requires cases with distinct names")
     return cases
 
 
 @app.local_entrypoint()
 def main(
-    adapter_path: str, suite: str = "smoke", seed: int = 42, output: str = "", adapter_only: bool = False
+    adapter_path: str,
+    suite: str = "smoke",
+    seed: int = 42,
+    output: str = "",
+    adapter_only: bool = False,
+    reference_adapter_path: str = "",
+    extra_adapter_paths: str = "",
 ) -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if adapter_only and suite != "dev":
         raise ValueError("Adapter-only scoring is for checkpoint selection on the development suite")
+    refinement = suite in REFINEMENT_SUITES
+    if refinement != bool(reference_adapter_path):
+        raise ValueError("Specify the reference adapter only when scoring refine-dev or refine-fresh")
+    if extra_adapter_paths and suite != "refine-dev":
+        raise ValueError("Multiple candidate adapters are supported on refine-dev")
+    extra_paths = tuple(path.strip() for path in extra_adapter_paths.split(",")) if extra_adapter_paths else ()
+    candidate_paths = (adapter_path, *extra_paths)
+    if not all(candidate_paths) or len(set(candidate_paths)) != len(candidate_paths):
+        raise ValueError("Specify distinct candidate adapter directories")
+    if reference_adapter_path in candidate_paths:
+        raise ValueError("Specify a reference adapter directory distinct from the candidates")
     names = ("fresh", "confirmation") if suite == "heldout" else (suite,)
     suites = {name: suite_cases(name) for name in names}
     destination = Path(output) if output else Path(tempfile.mkdtemp(prefix="halo-qwen4-lora-")) / f"{suite}.json"
@@ -238,8 +300,22 @@ def main(
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     exported = export_adapter.remote(adapter_path)
-    report = score_adapter.remote(exported["file"], suite, suites, seed, suite != "smoke" and not adapter_only)
+    reference = export_adapter.remote(reference_adapter_path) if refinement else None
+    extras = tuple(export_adapter.remote(path) for path in extra_paths)
+    report = score_adapter.remote(
+        exported["file"],
+        suite,
+        suites,
+        seed,
+        suite != "smoke" and not adapter_only and not refinement,
+        adapter_sha256=exported["sha256"],
+        reference_adapter=reference,
+        extra_adapters=extras,
+    )
     report["adapter"] = exported
+    if refinement:
+        report["reference_adapter"] = reference
+        report["case_manifest_sha256"] = case_manifest_sha256(suites[suite])
     with destination.open("x") as handle:
         json.dump(report, handle, indent=2)
         handle.write("\n")
@@ -254,4 +330,15 @@ def main(
                 score["task_successes"],
                 score["tasks"],
             )
+    for index, extra in enumerate(report.get("extra_adapted", ()), start=2):
+        score = extra["score"]
+        logger.info(
+            "candidate %d (%s)  %d/%d tool sequences, %d/%d exact answers",
+            index,
+            suite,
+            score["tool_successes"],
+            score["tasks"],
+            score["task_successes"],
+            score["tasks"],
+        )
     logger.info("%.3f GB combined. Results in %s", report["combined_weight_bytes"] / 1e9, destination)

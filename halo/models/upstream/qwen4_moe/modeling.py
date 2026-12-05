@@ -43,14 +43,14 @@ from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS, PreTrainedModel
 from transformers.processing_utils import Unpack
 from transformers.utils import TransformersKwargs, can_return_tuple
 from transformers.utils.deprecation import deprecate_kwarg
-from transformers.utils.generic import (
-    merge_with_config_defaults,
-)
+from transformers.utils.generic import merge_with_config_defaults
 from transformers.utils.import_utils import is_torchdynamo_exporting
 from transformers.utils.output_capturing import OutputRecorder, capture_outputs
 
 from halo.models.upstream.qwen4_moe.configuration import Qwen4MoeTextConfig
 from halo.models.upstream.qwen4_moe.masks import build_attention_mask_from_topk, create_compression_mask
+
+Q1_0_BLOCK_SIZE = 128
 
 
 class Qwen4MoeTextRMSNorm(nn.Module):
@@ -765,6 +765,18 @@ def _find_nth_prime_after(start: int, count: int) -> int:
     return prime
 
 
+def _simulate_q1_0_rows(rows: torch.Tensor) -> torch.Tensor:
+    """Return fetched rows after the GGUF Q1_0 scale and signs have been decoded."""
+    blocks = rows.float().unflatten(-1, (-1, Q1_0_BLOCK_SIZE))
+    magnitudes = blocks.abs()
+    total = magnitudes[..., :1]
+    # The GGUF reference adds in order before rounding to FP16. A parallel sum can change ties.
+    for index in range(1, Q1_0_BLOCK_SIZE):
+        total = total + magnitudes[..., index : index + 1]
+    scale = (total / Q1_0_BLOCK_SIZE).to(torch.float16).float()
+    return torch.where(blocks >= 0, scale, -scale).reshape_as(rows).to(rows.dtype)
+
+
 class Qwen4MoeTextNGramEmbedding(nn.Module):
     def __init__(self, config: Qwen4MoeTextConfig, embedding_dim: int, layer_idx: int, ple_layer_index: int = 0):
         super().__init__()
@@ -777,6 +789,12 @@ class Qwen4MoeTextNGramEmbedding(nn.Module):
         self.unigram_vocab_size = config.vocab_size
         self.ngram_vocab_size_base = config.ngram_vocab_size_base
         head_dim_per_ngram = embedding_dim // self.ngram_heads
+        self.ple_q1_0 = config.ple_q1_0
+        if self.ple_q1_0 and (head_dim_per_ngram <= 0 or head_dim_per_ngram % Q1_0_BLOCK_SIZE):
+            raise ValueError(
+                f"PLE Q1_0 requires an n-gram row width that is a positive multiple of {Q1_0_BLOCK_SIZE}, "
+                f"got {head_dim_per_ngram}."
+            )
         self.seed = config.seed
         self.eos_token_id = config.eos_token_id[0] if isinstance(config.eos_token_id, list) else config.eos_token_id
 
@@ -877,7 +895,10 @@ class Qwen4MoeTextNGramEmbedding(nn.Module):
         execution_device = (
             self.ngram_embedding.weight.device if self.ngram_embedding.weight.device.type != "meta" else None
         )
-        return self.ngram_embedding(ngram_ids.to(execution_device)).to(ngram_ids.device).flatten(-2)
+        rows = self.ngram_embedding(ngram_ids.to(execution_device)).to(ngram_ids.device)
+        if self.ple_q1_0:
+            rows = _simulate_q1_0_rows(rows)
+        return rows.flatten(-2)
 
 
 @use_kernelized_func(causal_conv1d_fn)

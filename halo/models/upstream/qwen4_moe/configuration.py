@@ -43,6 +43,8 @@ class Qwen4MoeTextConfig(PreTrainedConfig):
         `hidden_size`.
     ple_conv_kernel_size (`int`, *optional*, defaults to 4):
         Kernel size of the dilated depthwise convolution in each PLE module.
+    ple_q1_0 (`bool`, *optional*, defaults to `False`):
+        Simulate GGUF Q1_0 on the retrieved PLE rows during the forward pass.
     ngram_size (`int`, *optional*, defaults to 3):
         Largest token n-gram represented by PLE.
     heads_per_ngram (`int`, *optional*, defaults to 8):
@@ -142,6 +144,7 @@ class Qwen4MoeTextConfig(PreTrainedConfig):
     ple_layer_ids: list[int] | None = None
     ple_embed_dim: int | None = None
     ple_conv_kernel_size: int = 4
+    ple_q1_0: bool = False
     ngram_size: int = 3
     heads_per_ngram: int = 8
     ngram_vocab_size_base: int = 20_000_000
