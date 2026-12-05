@@ -220,7 +220,7 @@ def chat_request(endpoint: str, model: str, seed: int, messages: list[dict]) -> 
     request = Request(
         f"{endpoint.rstrip('/')}/v1/chat/completions", data=payload, headers={"Content-Type": "application/json"}
     )
-    with urlopen(request, timeout=90) as response:
+    with urlopen(request, timeout=180) as response:
         return json.load(response)["choices"][0]["message"]
 
 

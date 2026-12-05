@@ -100,6 +100,9 @@ def wait_until_ready(server: subprocess.Popen, timeout: int = 240) -> None:
 @app.function(image=image, gpu=GPU, cpu=4, memory=24_576, timeout=30 * 60)
 def evaluate_variant(label: str, seed: int, limit: int) -> dict:
     variant = VARIANTS[label]
+    devices = subprocess.check_output([SERVER, "--list-devices"], stderr=subprocess.STDOUT, text=True, timeout=30)
+    if "CUDA0" not in devices:
+        raise RuntimeError(f"Expected a CUDA device from llama-server\n{devices}")
     with tempfile.TemporaryDirectory() as directory_name:
         directory = Path(directory_name)
         started = time.perf_counter()
@@ -119,11 +122,15 @@ def evaluate_variant(label: str, seed: int, limit: int) -> dict:
             str(CONTEXT),
             "--parallel",
             "1",
+            "--device",
+            "CUDA0",
             "--gpu-layers",
             "all",
+            "--lazy-mode",
+            "off",
             "--jinja",
-            "--chat-template-kwargs",
-            '{"enable_thinking":false}',
+            "--reasoning",
+            "off",
         ]
         with (
             tempfile.TemporaryFile() as server_log,
@@ -156,6 +163,8 @@ def evaluate_variant(label: str, seed: int, limit: int) -> dict:
         "llama_build": LLAMA_BUILD,
         "context": CONTEXT,
         "gpu": GPU,
+        "llama_devices": devices.strip(),
+        "lazy_mode": "off",
         "download_seconds": download_seconds,
         "load_seconds": load_seconds,
     }
