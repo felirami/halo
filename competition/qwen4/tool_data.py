@@ -66,6 +66,89 @@ TRAINING_DOMAINS = (
 CAPTION_WORDS = ("Carmine", "Saltwind", "Tallow", "Aster", "Foxglove", "Pike", "Sandstone", "Linen", "Cinder")
 
 
+@dataclass(frozen=True)
+class IdentifierDomain:
+    record: str
+    attachment: str
+    scope: str
+    scope_key: str
+    label_key: str
+    record_key: str
+    attachment_key: str
+    label_stem: str
+    scope_name: str
+
+
+IDENTIFIER_DOMAINS = (
+    IdentifierDomain(
+        "adoption profile",
+        "placement note",
+        "foster center",
+        "center",
+        "profile_label",
+        "adoption_id",
+        "placement_ref",
+        "Beagle Welcome",
+        "Seabrook Animal Haven",
+    ),
+    IdentifierDomain(
+        "bus timetable",
+        "route bulletin",
+        "transit office",
+        "office_name",
+        "display_title",
+        "schedule_key",
+        "bulletin_number",
+        "School Circle",
+        "Jade Transit Hub",
+    ),
+    IdentifierDomain(
+        "bread formula",
+        "tasting card",
+        "test kitchen",
+        "kitchen",
+        "formula_name",
+        "formula_id",
+        "tasting_key",
+        "Pumpernickel Series",
+        "Hazel Mill Kitchen",
+    ),
+    IdentifierDomain(
+        "lift checklist",
+        "service sticker",
+        "housing cooperative",
+        "cooperative",
+        "checklist_caption",
+        "checklist_ref",
+        "sticker_tag",
+        "West Landing Quarterly",
+        "Nettle House Cooperative",
+    ),
+    IdentifierDomain(
+        "conversation course",
+        "attendance slip",
+        "language exchange",
+        "exchange_name",
+        "session_title",
+        "course_id",
+        "slip_reference",
+        "Street French",
+        "Tern Neighbourhood Exchange",
+    ),
+    IdentifierDomain(
+        "broadcast slot",
+        "aircheck slip",
+        "community station",
+        "station",
+        "programme_label",
+        "slot_key",
+        "aircheck_id",
+        "Morning Folk",
+        "Beech Radio Hall",
+    ),
+)
+
+
 def _training_tasks() -> list[Task]:
     rng = Random(1748)
     tasks = []
@@ -150,10 +233,114 @@ def _training_tasks() -> list[Task]:
     return tasks
 
 
-def training_rows() -> list[dict[str, Any]]:
+def _identifier_tasks() -> list[Task]:
+    rng = Random(70653)
+    tasks = []
+    for domain_index, domain in enumerate(IDENTIFIER_DOMAINS):
+        record, attachment, scope = domain.record, domain.attachment, domain.scope
+        record_slug, attachment_slug = record.replace(" ", "_"), attachment.replace(" ", "_")
+        names = (f"match_{record_slug}_label", f"fetch_{record_slug}", f"view_{attachment_slug}")
+        if domain_index % 2:
+            names = (f"{record_slug}_by_title", f"{record_slug}_by_id", f"{attachment_slug}_contents")
+        lookup_name, detail_name, linked_name = names
+        schemas = (
+            tool(
+                lookup_name,
+                f"Resolve the stored record ID from the exact displayed {record} title at a specific {scope}.",
+                **{domain.scope_key: f"{scope.capitalize()} name", domain.label_key: "Full displayed title"},
+            ),
+            tool(
+                detail_name,
+                f"Get the code and attachment reference for one {record} by its stored record ID.",
+                **{domain.record_key: "Stored record ID"},
+            ),
+            tool(
+                linked_name,
+                f"Read a particular {attachment} using its document reference.",
+                **{domain.attachment_key: "Document reference"},
+            ),
+            tool(
+                f"catalog_{attachment_slug}",
+                f"Find a blank {attachment} template using its printed form label.",
+                **{domain.label_key: "Blank form label"},
+            ),
+        )
+        for index in range(6):
+            site = f"{domain.scope_name} {('North', 'South', 'Annex')[index % 3]}"
+            label_number = rng.randint(21, 98)
+            stem = domain.label_stem
+            label = (
+                f"{stem} {label_number}",
+                f"{stem} B-{label_number}",
+                f"{stem} 0{label_number}",
+                f"{stem}-{label_number}",
+                f"Series {index}: {stem} {label_number}",
+                f"{stem} 3/{label_number}",
+            )[index]
+            record_id = str(rng.randint(100000, 599999))
+            if index % 2:
+                record_id = f"{record_slug[:2].upper()}-{record_id}"
+            attachment_id = f"LD-{rng.randint(21000, 98999)}"
+            record_code, linked_code, index_code = (f"REG-{value:X}" for value in rng.sample(range(10000, 99999), 3))
+            tools = tuple(rng.sample(schemas, len(schemas)))
+            lookup = Step(
+                lookup_name,
+                {domain.scope_key: site, domain.label_key: label},
+                {"display_title": label, domain.record_key: record_id, "index_code": index_code},
+            )
+            detail = Step(
+                detail_name,
+                {domain.record_key: record_id},
+                {"registry_code": record_code, domain.attachment_key: attachment_id},
+            )
+            linked = Step(linked_name, {domain.attachment_key: attachment_id}, {"stamp_code": linked_code})
+            lookup_prompts = (
+                f"Over at {site}, the card reads {label!r}. What's the registry code for that {record}?",
+                f"Which registry code was assigned to the {record} named {label!r} at {site}?",
+                f"Registry code needed. The {scope} is {site} and the displayed {record} title is {label!r}.",
+            )
+            attachment_prompts = (
+                f"I only have the display title {label!r} from {site}. I need its {attachment} stamp code.",
+                f"The stamp code on the {attachment} is what I'm after for {label!r} at {site}.",
+                f"For {site}'s {label!r} entry, what's the stamp code on the associated {attachment}?",
+            )
+            direct_prompts = (
+                f"The stored record ID on {label!r} is {record_id}. Please get that {record}'s registry code.",
+                f"Registry code for {record} ID {record_id}, please. Its public name shows {label!r}.",
+                f"{label!r} is the display name. Use my {record} ID {record_id} and give me the registry code.",
+            )
+            short = (
+                f"What's the index code for the exact display title {label!r} at {site}?",
+                (lookup,),
+                index_code,
+            )
+            if index % 2:
+                short = (
+                    f"I already have the {attachment} reference {attachment_id} for {label!r}. What is its stamp code?",
+                    (linked,),
+                    linked_code,
+                )
+            workflows = (
+                ("title", rng.choice(lookup_prompts), (lookup, detail), record_code),
+                ("linked", rng.choice(attachment_prompts), (lookup, detail, linked), linked_code),
+                ("direct", rng.choice(direct_prompts), (detail,), record_code),
+                ("short", *short),
+            )
+            tasks.extend(
+                Task(f"train-id-{record_slug}-{index}-{name}", prompt, steps, answer, tools, TRAINING_SYSTEM)
+                for name, prompt, steps, answer in workflows
+            )
+    rng.shuffle(tasks)
+    return tasks
+
+
+def training_rows(*, include_identifier_examples: bool = False) -> list[dict[str, Any]]:
     """Return ordered SFT rows with one assistant call for each tool result."""
+    tasks = _training_tasks()
+    if include_identifier_examples:
+        tasks.extend(_identifier_tasks())
     rows = []
-    for case in _training_tasks():
+    for case in tasks:
         messages = [{"role": "system", "content": case.system_message}, {"role": "user", "content": case.prompt}]
         for index, step in enumerate(case.steps, start=1):
             call_id = f"call_{index}"
@@ -176,9 +363,11 @@ def training_rows() -> list[dict[str, Any]]:
     return rows
 
 
-def write_training_dataset(destination: Path, limit: int | None = None) -> int:
+def write_training_dataset(
+    destination: Path, limit: int | None = None, *, include_identifier_examples: bool = False
+) -> int:
     """Write Halo JSONL while preserving varying tool-schema and argument keys through Arrow."""
-    rows = training_rows()
+    rows = training_rows(include_identifier_examples=include_identifier_examples)
     if limit is not None and not 1 <= limit <= len(rows):
         raise ValueError(f"Expected between 1 and {len(rows)} rows, received {limit}")
     rows = rows[:limit]
@@ -577,8 +766,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--include-identifier-examples", action="store_true")
     args = parser.parse_args()
-    count = write_training_dataset(args.output, args.limit)
+    count = write_training_dataset(
+        args.output, args.limit, include_identifier_examples=args.include_identifier_examples
+    )
     sys.stdout.write(f"Wrote {count} tool-use conversations to {args.output}\n")
 
 

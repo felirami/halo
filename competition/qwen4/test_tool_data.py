@@ -18,8 +18,8 @@ def tool_names(tools):
 
 class ToolDataTest(unittest.TestCase):
     def test_training_calls_conform_to_each_advertised_schema(self):
-        rows = training_rows()
-        self.assertEqual(len(rows), 416)
+        rows = training_rows(include_identifier_examples=True)
+        self.assertEqual(len(rows), 560)
         self.assertEqual(len({row["messages"][1]["content"] for row in rows}), len(rows))
         self.assertEqual({row["reasoning_effort"] for row in rows}, {"off"})
         step_counts = set()
@@ -39,9 +39,53 @@ class ToolDataTest(unittest.TestCase):
             final = row["messages"][-1]
             self.assertEqual(set(final), {"role", "content"})
             self.assertEqual(final["role"], "assistant")
-            self.assertRegex(final["content"], r"^REF-[0-9A-F]+$")
+            self.assertRegex(final["content"], r"^(?:REF|REG)-[0-9A-F]+$")
             self.assertIn(final["content"], row["messages"][-2]["content"])
         self.assertEqual(step_counts, {1, 2, 3})
+
+    def test_identifier_examples_extend_original_recipe(self):
+        original = training_rows()
+        extended = training_rows(include_identifier_examples=True)
+        self.assertEqual(len(original), 416)
+        self.assertEqual(extended[: len(original)], original)
+        extra = extended[len(original) :]
+        self.assertEqual(len(extra), 144)
+        self.assertEqual(extra, training_rows(include_identifier_examples=True)[len(original) :])
+        self.assertTrue(
+            set.union(*(tool_names(row["tools"]) for row in original)).isdisjoint(
+                set.union(*(tool_names(row["tools"]) for row in extra))
+            )
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "expanded.jsonl"
+            self.assertEqual(write_training_dataset(path, include_identifier_examples=True), len(extended))
+            self.assertEqual(len(path.read_text().splitlines()), len(extended))
+
+    def test_identifier_calls_use_presented_titles_and_resolved_ids(self):
+        extra = training_rows(include_identifier_examples=True)[len(training_rows()) :]
+        direct_ids = []
+        name_lookups = 0
+        for row in extra:
+            messages = row["messages"]
+            prompt = messages[1]["content"]
+            first_call = messages[2]["tool_calls"][0]["function"]
+            self.assertTrue(all(value in prompt for value in first_call["arguments"].values()))
+            if first_call["name"].startswith("fetch_") or first_call["name"].endswith("_by_id"):
+                direct_ids.extend(first_call["arguments"].values())
+                self.assertEqual(len(messages), 5)
+            elif first_call["name"].startswith("match_") or first_call["name"].endswith("_by_title"):
+                name_lookups += 1
+                self.assertEqual(len(first_call["arguments"]), 2)
+                self.assertTrue(any(value[-1].isdigit() for value in first_call["arguments"].values()))
+                for previous_tool, assistant in itertools.batched(messages[3:-2], 2):
+                    result = json.loads(previous_tool["content"])
+                    resolved = assistant["tool_calls"][0]["function"]["arguments"]
+                    self.assertTrue(set(resolved.values()).issubset(result.values()))
+                    self.assertTrue(all(value not in prompt for value in resolved.values()))
+        self.assertEqual(name_lookups, 90)
+        self.assertEqual(len(direct_ids), 36)
+        self.assertTrue(any(value.isdecimal() for value in direct_ids))
+        self.assertTrue(any(not value.isdecimal() for value in direct_ids))
 
     def test_training_jsonl_round_trips_dynamic_tool_keys(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -56,7 +100,7 @@ class ToolDataTest(unittest.TestCase):
         self.assertEqual(reloaded, training_rows()[:8])
 
     def test_eval_suites_hold_out_schemas_and_prompts(self):
-        train = training_rows()
+        train = training_rows(include_identifier_examples=True)
         reserved_tools = tool_names(TOOLS) | set.union(*(tool_names(row["tools"]) for row in train))
         reserved_prompts = {row["messages"][1]["content"] for row in train}
         reserved_prompts.update(case.prompt for case in tasks() + holdout_tasks())

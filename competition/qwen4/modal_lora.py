@@ -1,6 +1,7 @@
 """Stage the pinned Qwen 4 checkpoint and run its Halo tool-use LoRA."""
 
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -154,7 +155,12 @@ def checkpoint_text_view(snapshot: Path, destination: Path) -> None:
     scaledown_window=2,
 )
 def train_lora(
-    run_name: str, steps: int, gradient_accumulation: int, row_limit: int | None, learning_rate: float
+    run_name: str,
+    steps: int,
+    gradient_accumulation: int,
+    row_limit: int | None,
+    learning_rate: float,
+    include_identifier_examples: bool = False,
 ) -> dict:
     import torch  # noqa: PLC0415
     import yaml  # noqa: PLC0415
@@ -173,7 +179,11 @@ def train_lora(
     dataset_command = ["python", str(project / "tool_data.py"), "--output", str(dataset)]
     if row_limit is not None:
         dataset_command.extend(("--limit", str(row_limit)))
+    if include_identifier_examples:
+        dataset_command.append("--include-identifier-examples")
     subprocess.run(dataset_command, check=True, cwd=WORKSPACE)
+    with dataset.open() as rows:
+        dataset_rows = sum(1 for _ in rows)
 
     started = time.perf_counter()
     output = run_path / "halo"
@@ -224,6 +234,8 @@ def train_lora(
         "image": HALO_IMAGE,
         "gpu": GPU,
         "steps": steps,
+        "dataset_rows": dataset_rows,
+        "include_identifier_examples": include_identifier_examples,
         "elapsed_seconds": time.perf_counter() - started,
         "peft_path": str(adapter.relative_to(STORAGE)),
         "peft_bytes": adapter_file.stat().st_size,
@@ -246,17 +258,28 @@ def preflight() -> None:
 
 
 @app.local_entrypoint()
-def train(run_name: str, steps: int = 1, learning_rate: float = 0.0001, output: str = "") -> None:
-    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", run_name) or not 1 <= steps <= 300 or learning_rate <= 0:
+def train(
+    run_name: str,
+    steps: int = 1,
+    learning_rate: float = 0.0001,
+    output: str = "",
+    include_identifier_examples: bool = False,
+) -> None:
+    if (
+        not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", run_name)
+        or not 1 <= steps <= 300
+        or not math.isfinite(learning_rate)
+        or learning_rate <= 0
+    ):
         raise ValueError("Use a lowercase run name, 1–300 steps, and a positive learning rate")
     if output and Path(output).exists():
         raise FileExistsError(output)
     if steps == 1:
         if learning_rate != 0.0001:
             raise ValueError("Use the smoke test learning rate so the first update is reproducible")
-        report = train_lora.remote(run_name, steps, 1, 8, learning_rate)
+        report = train_lora.remote(run_name, steps, 1, 8, learning_rate, include_identifier_examples)
     else:
-        report = train_lora.remote(run_name, steps, 4, None, learning_rate)
+        report = train_lora.remote(run_name, steps, 4, None, learning_rate, include_identifier_examples)
     encoded = json.dumps(report, indent=2) + "\n"
     sys.stdout.write(encoded)
     if output:
