@@ -15,12 +15,56 @@ BF16 = GGMLQuantizationType.BF16
 ROWS_PER_CHUNK = 131_072
 
 
-def weights_digest(reader: GGUFReader) -> str:
+def weights_digest(reader: GGUFReader, excluded: set[str]) -> str:
     digest = hashlib.sha256()
     for tensor in reader.tensors:
-        if tensor.name != PLE_TENSOR:
+        if tensor.name not in excluded:
             digest.update(memoryview(tensor.data).cast("B"))
     return digest.hexdigest()
+
+
+def write_repacked(
+    original: GGUFReader,
+    replacements: dict[str, tuple[np.ndarray, GGMLQuantizationType]],
+    output: Path,
+    title: str,
+) -> GGUFReader:
+    if output.exists():
+        raise FileExistsError(output)
+    tensors = {tensor.name: tensor for tensor in original.tensors}
+    if replacements.keys() - tensors.keys():
+        raise ValueError("The output would replace an unknown tensor")
+    writer = GGUFWriter(output, original.fields["general.architecture"].contents(), endianess=original.endianess)
+    try:
+        writer.add_custom_alignment(original.alignment)
+        for name, field in original.fields.items():
+            if name.startswith("GGUF.") or name in {"general.architecture", "general.alignment", "general.name"}:
+                continue
+            subtype = field.types[1] if len(field.types) > 1 else None
+            writer.add_key_value(name, field.contents(), field.types[0], sub_type=subtype)
+        writer.add_name(title)
+        for tensor in original.tensors:
+            data, dtype = replacements.get(tensor.name, (tensor.data, tensor.tensor_type))
+            writer.add_tensor_info(tensor.name, data.shape, data.dtype, data.nbytes, dtype)
+        writer.write_header_to_file()
+        writer.write_kv_data_to_file()
+        writer.write_ti_data_to_file()
+        for tensor in original.tensors:
+            data, _ = replacements.get(tensor.name, (tensor.data, tensor.tensor_type))
+            writer.write_tensor_data(data, tensor_endianess=original.endianess)
+    finally:
+        writer.close()
+
+    candidate = GGUFReader(output)
+    output_tensors = {tensor.name: tensor for tensor in candidate.tensors}
+    if tensors.keys() != output_tensors.keys():
+        raise ValueError("The output tensor inventory differs from the original")
+    for name, tensor in tensors.items():
+        check = output_tensors[name]
+        expected = replacements[name][1] if name in replacements else tensor.tensor_type
+        if check.tensor_type != expected or not np.array_equal(check.shape, tensor.shape):
+            raise ValueError(f"Unexpected output tensor format for {name}")
+    return candidate
 
 
 def repack(model: Path, bf16_engram: Path, output: Path) -> dict:
@@ -48,42 +92,15 @@ def repack(model: Path, bf16_engram: Path, output: Path) -> dict:
             packed[selection] = quantize(dequantize(source_table.data[selection], BF16), Q1)
         packed.flush()
 
-        architecture = original.fields["general.architecture"].contents()
-        writer = GGUFWriter(output, architecture, endianess=original.endianess)
-        try:
-            writer.add_custom_alignment(original.alignment)
-            for name, field in original.fields.items():
-                if name.startswith("GGUF.") or name in {"general.architecture", "general.alignment", "general.name"}:
-                    continue
-                subtype = field.types[1] if len(field.types) > 1 else None
-                writer.add_key_value(name, field.contents(), field.types[0], sub_type=subtype)
-            writer.add_name("Qwen4-35B-A3B AtomicChat IQ2 with Q1_0 n-gram table")
-            for tensor in original.tensors:
-                table = tensor.name == PLE_TENSOR
-                data, dtype = (packed, Q1) if table else (tensor.data, tensor.tensor_type)
-                writer.add_tensor_info(tensor.name, data.shape, data.dtype, data.nbytes, dtype)
-            writer.write_header_to_file()
-            writer.write_kv_data_to_file()
-            writer.write_ti_data_to_file()
-            for tensor in original.tensors:
-                data = packed if tensor.name == PLE_TENSOR else tensor.data
-                writer.write_tensor_data(data, tensor_endianess=original.endianess)
-        finally:
-            writer.close()
+        candidate = write_repacked(
+            original, {PLE_TENSOR: (packed, Q1)}, output, "Qwen4-35B-A3B AtomicChat IQ2 with Q1_0 n-gram table"
+        )
     finally:
         packed_file.unlink(missing_ok=True)
 
-    candidate = GGUFReader(output)
     output_tensors = {tensor.name: tensor for tensor in candidate.tensors}
-    if tensors.keys() != output_tensors.keys():
-        raise ValueError("The output tensor inventory differs from the original")
-    for name, tensor in tensors.items():
-        check = output_tensors[name]
-        dtype = Q1 if name == PLE_TENSOR else tensor.tensor_type
-        if check.tensor_type != dtype or not np.array_equal(check.shape, tensor.shape):
-            raise ValueError(f"Unexpected output tensor format for {name}")
-    original_digest = weights_digest(original)
-    if weights_digest(candidate) != original_digest:
+    original_digest = weights_digest(original, {PLE_TENSOR})
+    if weights_digest(candidate, {PLE_TENSOR}) != original_digest:
         raise ValueError("A non-table tensor changed during repacking")
 
     return {

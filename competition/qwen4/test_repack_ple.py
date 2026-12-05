@@ -5,12 +5,10 @@ from pathlib import Path
 try:
     import numpy as np
     from gguf import GGMLQuantizationType, GGUFReader, GGUFValueType, GGUFWriter, quantize
+    from repack_experts import pack_rows, repack_experts
     from repack_ple import PLE_TENSOR, repack
 except ImportError as exc:
     raise unittest.SkipTest("Install the pinned GGUF package used by the builder") from exc
-
-if not hasattr(GGMLQuantizationType, "Q2_0"):
-    raise unittest.SkipTest("This test uses the builder's Q2_0-capable GGUF package")
 
 
 def write_fixture(path: Path, table: np.ndarray, dtype: GGMLQuantizationType, with_core: bool) -> None:
@@ -45,3 +43,29 @@ class RepackPleTest(unittest.TestCase):
             self.assertEqual(report["table_bytes_after"], 72)
             np.testing.assert_array_equal(reader.tensors[0].data, GGUFReader(base).tensors[0].data)
             np.testing.assert_array_equal(reader.tensors[1].data, quantize(table, qtype.Q1_0))
+
+    def test_ternary_pack_uses_native_q2_0_shape(self):
+        qtype = GGMLQuantizationType
+        table = np.tile(np.array([-1, 0, 1, 0], dtype=np.float32), (4, 32))
+        np.testing.assert_array_equal(pack_rows(table, qtype.Q2_0), quantize(table, qtype.Q2_0))
+
+    def test_expert_promotion_and_compression_respect_size_caps(self):
+        qtype = GGMLQuantizationType
+        weights = np.tile(np.linspace(-1, 1, 128, dtype=np.float32), (256, 1))
+        name = "blk.0.ffn_down_exps.weight"
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            source = root / "weights.gguf"
+            for path, encoding in [(source, qtype.BF16), (root / "q1.gguf", qtype.Q1_0)]:
+                writer = GGUFWriter(path, "qwen4exp")
+                writer.add_tensor(name, quantize(weights, encoding), raw_dtype=encoding)
+                writer.write_header_to_file()
+                writer.write_kv_data_to_file()
+                writer.write_tensors_to_file()
+                writer.close()
+            smaller = repack_experts(source, [source], root / "small.gguf", 20_000)
+            larger = repack_experts(root / "q1.gguf", [source], root / "larger.gguf", 26_000)
+            self.assertLessEqual(smaller["candidate_bytes"], 20_000)
+            self.assertEqual(smaller["quant_types"], {"Q2_0": 1})
+            self.assertLessEqual(larger["candidate_bytes"], 26_000)
+            self.assertEqual(larger["quant_types"], {"Q4_0": 1})
