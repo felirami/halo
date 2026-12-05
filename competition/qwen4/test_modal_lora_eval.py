@@ -5,7 +5,7 @@ import struct
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from modal_baseline import ENDPOINT, evaluate_checkpoint
 from modal_lora_eval import (
@@ -57,6 +57,20 @@ class AdapterEvalTest(unittest.TestCase):
                 with self.assertLogs("modal_baseline", "ERROR"), self.assertRaisesRegex(RuntimeError, "scale 1"):
                     evaluate_checkpoint(Path("base.gguf"), 42, 1, {"smoke": cases}, adapter=adapter)
                 score.assert_not_called()
+
+    def test_scores_suites_with_different_lengths_on_one_server(self):
+        cases = tasks()[:3]
+        suites = {"short": cases[:1], "long": cases}
+        with (
+            patch("modal_baseline.subprocess.Popen"),
+            patch("modal_baseline.wait_until_ready"),
+            patch("modal_baseline.run", side_effect=({"tasks": 1}, {"tasks": 2})) as score,
+        ):
+            _, reports = evaluate_checkpoint(Path("base.gguf"), 42, 2, suites)
+        self.assertEqual(
+            score.call_args_list, [call(ENDPOINT, "qwen4", 42, 1, cases[:1]), call(ENDPOINT, "qwen4", 42, 2, cases)]
+        )
+        self.assertEqual(reports, {"short": {"tasks": 1}, "long": {"tasks": 2}})
 
     def test_rejects_gguf_that_dropped_a_peft_tensor(self):
         with tempfile.TemporaryDirectory() as scratch:
