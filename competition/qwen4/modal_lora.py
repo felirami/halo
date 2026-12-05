@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 import modal
+from tool_lora_checkpoints import REFINED, STEP_52, AdapterCheckpoint
 
 MODEL_ID = "Qwen/Qwen4-35B-A3B"
 REVISION = "849378c8db0d4537b7c6731738147378729d8920"
@@ -25,10 +26,10 @@ PLE_TEST = Path("tests/cpu/models/test_qwen4_moe_ple_q1_0.py")
 HALO_IMAGE = "public.ecr.aws/whitecircle/halo@sha256:828187917641e74394a435d907de31fb69a8d3d579dc8cf974fc009e16f4040c"
 GPU = "B200"
 RUNS = STORAGE / "qwen4-tool-lora"
-STEP_52 = RUNS / "tools-r16-104/halo/checkpoint-52"
-STEP_52_FILES = {
-    "adapter_config.json": "def98f27d680ff55cbc41c58734ecd58daa6c043a77c59ca3b529dfe066f88e5",
-    "adapter_model.safetensors": "64425108b7f062fb2bd01d76b6b82378413057bb69db7f9e3fe7dd9388d69e51",
+DATA_RECIPES = {
+    "original": ("tool_data.py", None),
+    "refine": ("tool_refine_data.py", STEP_52),
+    "precision": ("tool_precision_data.py", REFINED),
 }
 SNAPSHOT_FILES = (
     "config.json",
@@ -64,6 +65,8 @@ halo_image = (
 )
 if modal.is_local():
     repository = Path(__file__).resolve().parents[2]
+    download_image = download_image.add_local_python_source("tool_lora_checkpoints")
+    halo_image = halo_image.add_local_python_source("tool_lora_checkpoints")
     halo_image = halo_image.add_local_dir(repository / BACKPORT, str(WORKSPACE / BACKPORT), ignore=["__pycache__/"])
     halo_image = halo_image.add_local_file(repository / LOADER_TEST, str(WORKSPACE / LOADER_TEST))
     halo_image = halo_image.add_local_file(repository / PLE_TEST, str(WORKSPACE / PLE_TEST))
@@ -159,17 +162,20 @@ def sha256_file(path: Path) -> str:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-def stage_step_52(destination: Path, settings: dict) -> None:
+def stage_adapter(parent: AdapterCheckpoint, destination: Path, settings: dict) -> None:
     """Initialize a new Halo run with the pinned adapter and a fresh trainer state."""
     # Transformers is available inside the training image.
     from transformers.trainer_callback import TrainerControl, TrainerState  # noqa: PLC0415
 
     destination.mkdir(exist_ok=False)
-    for filename, digest in STEP_52_FILES.items():
+    for filename, digest in (
+        ("adapter_config.json", parent.config_sha256),
+        ("adapter_model.safetensors", parent.weights_sha256),
+    ):
         target = destination / filename
-        shutil.copyfile(STEP_52 / filename, target)
+        shutil.copyfile(STORAGE / parent.directory / filename, target)
         if sha256_file(target) != digest:
-            raise ValueError(f"Step-52 checkpoint checksum differs for {filename}")
+            raise ValueError(f"Parent checkpoint checksum differs for {filename} in {parent.directory}")
     # An explicit Halo resume uses this marker to accept the adapter-only initialization.
     state = TrainerState(
         train_batch_size=settings["per_device_train_batch_size"],
@@ -197,14 +203,15 @@ def train_lora(
     row_limit: int | None,
     learning_rate: float,
     include_identifier_examples: bool = False,
-    refine_step_52: bool = False,
+    data_recipe: str = "original",
     ple_q1_0: bool = False,
 ) -> dict:
     import torch  # noqa: PLC0415
     import yaml  # noqa: PLC0415
     from safetensors import safe_open  # noqa: PLC0415 - uses the dependencies from the official training image
 
-    if refine_step_52 and include_identifier_examples:
+    data_script, parent = DATA_RECIPES[data_recipe]
+    if parent is not None and include_identifier_examples:
         raise ValueError("Choose one tool training corpus")
     if not (SNAPSHOT / ".staged.json").is_file():
         raise FileNotFoundError("Run stage before starting training")
@@ -216,7 +223,6 @@ def train_lora(
 
     project = WORKSPACE / PROJECT
     dataset = run_path / "train.jsonl"
-    data_script = "tool_refine_data.py" if refine_step_52 else "tool_data.py"
     dataset_command = ["python", str(project / data_script), "--output", str(dataset)]
     if row_limit is not None:
         dataset_command.extend(("--limit", str(row_limit)))
@@ -229,7 +235,7 @@ def train_lora(
     started = time.perf_counter()
     output = run_path / "halo"
     launch_config = run_path / "sft.yaml"
-    initialization = run_path / "initial-adapter" if refine_step_52 else None
+    initialization = run_path / "initial-adapter"
     with tempfile.TemporaryDirectory(prefix="qwen4-text-") as model_dir:
         checkpoint_text_view(SNAPSHOT, Path(model_dir), ple_q1_0=ple_q1_0)
         settings = yaml.safe_load((project / "qwen4_tool_sft.yaml").read_text())
@@ -243,8 +249,8 @@ def train_lora(
             gradient_accumulation_steps=gradient_accumulation,
             learning_rate=learning_rate,
         )
-        if initialization is not None:
-            stage_step_52(initialization, settings)
+        if parent is not None:
+            stage_adapter(parent, initialization, settings)
             settings["resume_from_checkpoint"] = str(initialization)
         launch_config.write_text(yaml.safe_dump(settings, sort_keys=False))
         command = ["python", "-u", str(project / "qwen4_sft.py"), str(launch_config)]
@@ -260,12 +266,12 @@ def train_lora(
         raise RuntimeError(f"Halo saved step {state['global_step']} instead of {steps}")
     adapter_file = adapter / "adapter_model.safetensors"
     adapter_sha256 = sha256_file(adapter_file)
-    if initialization is not None:
+    if parent is not None:
         run_log = (output / "log/run.log").read_text(errors="replace")
         restored = "initial-adapter/adapter_model.safetensors (0 expert + 80 attention tensors)"
         if not any("Restored adapters from " in line and restored in line for line in run_log.splitlines()):
-            raise RuntimeError("Halo did not report restoring all 80 tensors from the step-52 initialization")
-        if adapter_sha256 == STEP_52_FILES["adapter_model.safetensors"]:
+            raise RuntimeError("Halo did not report restoring all 80 tensors from the parent adapter")
+        if adapter_sha256 == parent.weights_sha256:
             raise RuntimeError("The continued adapter is byte-identical to its initialization")
     with safe_open(adapter_file, framework="pt", device="cpu") as weights:
         keys = list(weights.keys())
@@ -287,11 +293,13 @@ def train_lora(
         "image": HALO_IMAGE,
         "gpu": GPU,
         "steps": steps,
+        "learning_rate": learning_rate,
+        "data_recipe": data_recipe,
         "dataset_rows": dataset_rows,
         "dataset_sha256": sha256_file(dataset),
         "include_identifier_examples": include_identifier_examples,
-        "initialized_from": str(STEP_52.relative_to(STORAGE)) if initialization is not None else None,
-        "initial_adapter_sha256": STEP_52_FILES["adapter_model.safetensors"] if initialization is not None else None,
+        "initialized_from": parent.directory if parent is not None else None,
+        "initial_adapter_sha256": parent.weights_sha256 if parent is not None else None,
         "ple_q1_0": ple_q1_0,
         "elapsed_seconds": time.perf_counter() - started,
         "peft_path": str(adapter.relative_to(STORAGE)),
@@ -353,13 +361,8 @@ def train(
     write_training_report(report, output)
 
 
-@app.local_entrypoint()
-def refine(
-    run_name: str,
-    steps: int = 48,
-    learning_rate: float = 0.00003,
-    ple_q1_0: bool = False,
-    output: str = "",
+def run_continuation(
+    run_name: str, steps: int, learning_rate: float, ple_q1_0: bool, output: str, data_recipe: str
 ) -> None:
     validate_training_request(run_name, steps, learning_rate, output)
     report = train_lora.remote(
@@ -368,7 +371,23 @@ def refine(
         1 if steps == 1 else 4,
         8 if steps == 1 else None,
         learning_rate,
-        refine_step_52=True,
+        data_recipe=data_recipe,
         ple_q1_0=ple_q1_0,
     )
     write_training_report(report, output)
+
+
+@app.local_entrypoint()
+def refine(
+    run_name: str,
+    steps: int = 48,
+    learning_rate: float = 0.00003,
+    ple_q1_0: bool = False,
+    output: str = "",
+) -> None:
+    run_continuation(run_name, steps, learning_rate, ple_q1_0, output, "refine")
+
+
+@app.local_entrypoint()
+def precision(run_name: str, steps: int = 112, learning_rate: float = 0.00003, output: str = "") -> None:
+    run_continuation(run_name, steps, learning_rate, True, output, "precision")

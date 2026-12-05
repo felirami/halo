@@ -17,6 +17,7 @@ import modal
 from modal_baseline import CONTEXT, GPU, LLAMA_BUILD, cuda_devices, evaluate_checkpoint
 from modal_baseline import image as server_image
 from tool_eval import Task, tasks
+from tool_lora_checkpoints import REFINED
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,8 @@ DEPLOYMENT_BYTES = 21_000_000_000
 BASE_CONFIG = STORAGE / "qwen4-hf" / MODEL_REVISION / "config.json"
 RUNS = STORAGE / "qwen4-tool-lora"
 REFINEMENT_SUITES = ("refine-dev", "refine-fresh")
+PRIOR_MISSES = 4
+FRESH_CASES = 40
 
 app = modal.App("halo-qwen4-lora-eval")
 volume = modal.Volume.from_name("halo-qwen4-experiments")
@@ -56,9 +59,9 @@ export_image = (
         "tqdm==4.67.1",
     )
     .env({"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"})
-    .add_local_python_source("modal_baseline", "tool_eval")
+    .add_local_python_source("modal_baseline", "tool_eval", "tool_lora_checkpoints")
 )
-eval_image = server_image.add_local_python_source("modal_baseline")
+eval_image = server_image.add_local_python_source("modal_baseline", "tool_lora_checkpoints")
 
 
 def require_run_path(value: str) -> Path:
@@ -129,6 +132,40 @@ def case_manifest_sha256(cases: list[Task]) -> str:
     return hashlib.sha256(data.encode()).hexdigest()
 
 
+def stage_eval_base(directory: Path) -> tuple[Path, float]:
+    if BASE.stat().st_size != BASE_BYTES:
+        raise ValueError("The private GGUF differs in size from the paired baseline")
+    if shutil.disk_usage(directory).free < BASE_BYTES:
+        raise OSError("Insufficient local scratch to stage the GGUF for paired scoring")
+    logger.info("Staging the pinned GGUF on inference-node scratch")
+    started = time.perf_counter()
+    staged = directory / BASE.name
+    shutil.copyfile(BASE, staged)
+    if staged.stat().st_size != BASE_BYTES:
+        raise OSError("The staged GGUF copy is incomplete")
+    return staged, time.perf_counter() - started
+
+
+def score_suites(checkpoint: Path, seed: int, suites: dict[str, list[Task]], adapter: Path | None) -> dict:
+    limit = max(len(cases) for cases in suites.values())
+    elapsed, scores = evaluate_checkpoint(checkpoint, seed, limit, suites, adapter=adapter)
+    scale = {"adapter_scale": 1} if adapter is not None else {}
+    return {name: {"load_seconds": elapsed, **score, **scale} for name, score in scores.items()}
+
+
+def runtime_info(seed: int, devices: str) -> dict:
+    return {
+        "llama_build": LLAMA_BUILD,
+        "llama_revision": LLAMA_REVISION,
+        "gpu": GPU,
+        "llama_devices": devices,
+        "context": CONTEXT,
+        "seed": seed,
+        "base_file": BASE.name,
+        "base_weight_bytes": BASE_BYTES,
+    }
+
+
 @app.function(image=export_image, volumes={str(STORAGE): volume}, cpu=2, memory=4096, timeout=300, max_containers=1)
 def export_adapter(adapter_path: str) -> dict:
     folder = require_run_path(adapter_path)
@@ -187,60 +224,71 @@ def score_adapter(
     extra_adapters: tuple[dict, ...] = (),
 ) -> dict:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    base_bytes = BASE.stat().st_size
-    if base_bytes != BASE_BYTES:
-        raise ValueError("The private GGUF differs in size from the paired baseline")
-    adapter = require_score_adapter(adapter_path, base_bytes, adapter_sha256)
+    adapter = require_score_adapter(adapter_path, BASE_BYTES, adapter_sha256)
     adapter_bytes = adapter.stat().st_size
     arms = {"base": None} if compare_base else {}
     if reference_adapter is not None:
-        arms["reference"] = require_score_adapter(reference_adapter["file"], base_bytes, reference_adapter["sha256"])
+        arms["reference"] = require_score_adapter(reference_adapter["file"], BASE_BYTES, reference_adapter["sha256"])
     arms["adapted"] = adapter
-    extra_paths = [require_score_adapter(extra["file"], base_bytes, extra["sha256"]) for extra in extra_adapters]
+    extra_paths = [require_score_adapter(extra["file"], BASE_BYTES, extra["sha256"]) for extra in extra_adapters]
     report = {
-        "llama_build": LLAMA_BUILD,
-        "llama_revision": LLAMA_REVISION,
-        "gpu": GPU,
-        "llama_devices": cuda_devices(),
-        "context": CONTEXT,
+        **runtime_info(seed, cuda_devices()),
         "suite": suite,
-        "seed": seed,
-        "base_file": BASE.name,
-        "base_weight_bytes": base_bytes,
         "adapter_weight_bytes": adapter_bytes,
-        "combined_weight_bytes": base_bytes + adapter_bytes,
+        "combined_weight_bytes": BASE_BYTES + adapter_bytes,
     }
     reports = {name: {} for name in suites}
-    limit = max(len(cases) for cases in suites.values())
     with tempfile.TemporaryDirectory(prefix="qwen4-eval-") as directory:
-        local_base = Path(directory) / BASE.name
-        if shutil.disk_usage(directory).free < base_bytes:
-            raise OSError("Insufficient local scratch to stage the GGUF for paired scoring")
-        logger.info("Staging the pinned GGUF on inference-node scratch")
-        started = time.perf_counter()
-        shutil.copyfile(BASE, local_base)
-        if local_base.stat().st_size != base_bytes:
-            raise OSError("The staged GGUF copy is incomplete")
-        report["stage_seconds"] = time.perf_counter() - started
+        local_base, report["stage_seconds"] = stage_eval_base(Path(directory))
         for arm, selected in arms.items():
             logger.info("Scoring %s on %s", arm, ", ".join(suites))
-            elapsed, arm_scores = evaluate_checkpoint(local_base, seed, limit, suites, adapter=selected)
-            for name, scores in arm_scores.items():
-                reports[name][arm] = {"load_seconds": elapsed, **scores}
-                if selected is not None:
-                    reports[name][arm]["adapter_scale"] = 1
+            for name, scores in score_suites(local_base, seed, suites, selected).items():
+                reports[name][arm] = scores
         if extra_paths:
             report["extra_adapted"] = []
             for index, (extra, selected) in enumerate(zip(extra_adapters, extra_paths, strict=True), start=2):
                 logger.info("Scoring candidate %d on %s", index, suite)
-                elapsed, scores = evaluate_checkpoint(local_base, seed, limit, suites, adapter=selected)
-                report["extra_adapted"].append(
-                    {"adapter": extra, "score": {"load_seconds": elapsed, "adapter_scale": 1, **scores[suite]}}
-                )
+                scores = score_suites(local_base, seed, suites, selected)
+                report["extra_adapted"].append({"adapter": extra, "score": scores[suite]})
     report["suites"] = reports
     if len(reports) == 1:
         report.update(reports[suite])
     return report
+
+
+@app.cls(
+    image=eval_image,
+    volumes={str(STORAGE): volume},
+    gpu=GPU,
+    cpu=4,
+    memory=24_576,
+    timeout=30 * 60,
+    startup_timeout=15 * 60,
+    scaledown_window=45,
+    max_containers=1,
+)
+class PrecisionScorer:
+    @modal.enter()
+    def stage(self) -> None:
+        logging.basicConfig(level=logging.INFO, format="%(message)s")
+        self.devices = cuda_devices()
+        self.scratch = tempfile.TemporaryDirectory(prefix="qwen4-precision-")
+        self.base, self.stage_seconds = stage_eval_base(Path(self.scratch.name))
+
+    @modal.method()
+    def score(self, adapters: list[dict], suites: dict[str, list[Task]], seed: int) -> dict:
+        arms = []
+        for metadata in adapters:
+            logger.info("Scoring %s on %s", metadata["file"], ", ".join(suites))
+            adapter = require_score_adapter(metadata["file"], BASE_BYTES, metadata["sha256"])
+            arms.append(
+                {
+                    "adapter": metadata,
+                    "combined_weight_bytes": BASE_BYTES + adapter.stat().st_size,
+                    "suites": score_suites(self.base, seed, suites, adapter),
+                }
+            )
+        return {"runtime": {**runtime_info(seed, self.devices), "stage_seconds": self.stage_seconds}, "arms": arms}
 
 
 def suite_cases(suite: str) -> list[Task]:
@@ -266,6 +314,183 @@ def suite_cases(suite: str) -> list[Task]:
     if not cases or len({case.name for case in cases}) != len(cases):
         raise ValueError(f"{suite} requires cases with distinct names")
     return cases
+
+
+def write_report(path: Path, report: dict) -> None:
+    with tempfile.TemporaryDirectory(dir=path.parent) as staging:
+        staged = Path(staging) / path.name
+        staged.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        path.hardlink_to(staged)
+
+
+def precision_case_suites() -> dict[str, list[Task]]:
+    from tool_precision_holdout import (  # noqa: PLC0415 - the phase data stays with the local entrypoint
+        precision_dev_tasks,
+        precision_holdout_tasks,
+        precision_regression_tasks,
+    )
+
+    suites = {
+        "development": precision_dev_tasks(),
+        "prior-misses": precision_regression_tasks(),
+        "fresh": precision_holdout_tasks(),
+    }
+    if len(suites["prior-misses"]) != PRIOR_MISSES or len(suites["fresh"]) != FRESH_CASES:
+        raise ValueError("Precision scoring requires the four prior misses and all 40 blind cases")
+    names = [case.name for cases in suites.values() for case in cases]
+    if not suites["development"] or len(set(names)) != len(names):
+        raise ValueError("Precision scoring requires distinct cases and a development suite")
+    return suites
+
+
+def precision_checkpoints(candidate_paths: str) -> dict[str, int]:
+    paths = [str(Path(path.strip())) for path in candidate_paths.split(",")]
+    if not 2 <= len(paths) <= 4 or len(set(paths)) != len(paths):
+        raise ValueError("Specify two to four distinct continuation checkpoints")
+    checkpoints = {}
+    for path in paths:
+        match = re.fullmatch(r"checkpoint-([1-9]\d*)", Path(path).name)
+        if not match or require_run_path(path) == require_run_path(REFINED.directory):
+            raise ValueError(f"Expected a continuation train checkpoint: {path}")
+        checkpoints[path] = int(match[1])
+    return checkpoints
+
+
+def verify_precision_reference(reference: dict) -> None:
+    if (
+        reference["sha256"] != REFINED.gguf_sha256
+        or reference["peft_weights_sha256"] != REFINED.weights_sha256
+        or reference["peft_config_sha256"] != REFINED.config_sha256
+    ):
+        raise ValueError("The exported reference differs from the locked refined parent adapter")
+
+
+def rank_precision_candidates(checkpoints: dict[str, int], arms: list[dict]) -> list[dict]:
+    ranked = []
+    for (folder, step), arm in zip(checkpoints.items(), arms, strict=True):
+        dev = arm["suites"]["development"]
+        ranked.append(
+            {
+                "checkpoint_path": folder,
+                "step": step,
+                "adapter": arm["adapter"],
+                "repaired_losses": arm["suites"]["prior-misses"]["tool_successes"],
+                "dev_tool_successes": dev["tool_successes"],
+                "dev_exact_answers": dev["task_successes"],
+            }
+        )
+    return sorted(
+        ranked,
+        key=lambda row: (-row["repaired_losses"], -row["dev_tool_successes"], -row["dev_exact_answers"], row["step"]),
+    )
+
+
+def precision_panel_report(scored: dict, manifest: dict, panel: str) -> dict:
+    reference, *candidates = scored["arms"]
+    return {
+        "runtime": scored["runtime"],
+        "case_manifest": manifest,
+        "reference_adapter": reference["adapter"],
+        "reference": reference["suites"][panel],
+        "candidates": [
+            {
+                "adapter": arm["adapter"],
+                "combined_weight_bytes": arm["combined_weight_bytes"],
+                "score": arm["suites"][panel],
+            }
+            for arm in candidates
+        ],
+    }
+
+
+@app.local_entrypoint()
+def precision(
+    candidate_paths: str,
+    output_dir: str,
+    seed: int = 42,
+    development_only: bool = False,
+    minimum_repairs: int = 0,
+) -> None:
+    """Select a continuation on development and compare it to the refined parent."""
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if not 0 <= minimum_repairs <= PRIOR_MISSES:
+        raise ValueError(f"Minimum repairs must be between zero and {PRIOR_MISSES}")
+    checkpoints = precision_checkpoints(candidate_paths)
+    suites = precision_case_suites()
+    manifests = {name: {"cases": len(cases), "sha256": case_manifest_sha256(cases)} for name, cases in suites.items()}
+    config = {
+        "candidate_paths": list(checkpoints),
+        "reference_checkpoint": REFINED.directory,
+        "seed": seed,
+        "llama_revision": LLAMA_REVISION,
+        "base_weight_bytes": BASE_BYTES,
+        "case_manifests": manifests,
+    }
+    destination = Path(output_dir)
+    destination.mkdir(parents=True, exist_ok=True)
+    selection_path = destination / "selection.json"
+    fresh_path = destination / "fresh.json"
+    if fresh_path.exists():
+        raise FileExistsError(fresh_path)
+
+    scorer = PrecisionScorer()
+    if selection_path.exists():
+        selection = json.loads(selection_path.read_text())
+        if selection["config"] != config:
+            raise ValueError("Candidate paths, case manifests and runtime must match the existing selection")
+        verify_precision_reference(selection["reference_adapter"])
+    else:
+        development_path = destination / "development.json"
+        prior_path = destination / "prior-misses.json"
+        for path in (development_path, prior_path):
+            if path.exists():
+                raise FileExistsError(path)
+        reference = export_adapter.remote(REFINED.directory)
+        verify_precision_reference(reference)
+        candidates = [export_adapter.remote(path) for path in checkpoints]
+        development_suites = {name: suites[name] for name in ("development", "prior-misses")}
+        scored = scorer.score.remote([reference, *candidates], development_suites, seed)
+        ranking = rank_precision_candidates(checkpoints, scored["arms"][1:])
+        selection = {"config": config, "reference_adapter": reference, "ranking": ranking}
+        write_report(development_path, precision_panel_report(scored, manifests["development"], "development"))
+        write_report(prior_path, precision_panel_report(scored, manifests["prior-misses"], "prior-misses"))
+        write_report(selection_path, selection)
+
+    selected = selection["ranking"][0]
+    logger.info(
+        "Locked %s with %d/%d prior misses repaired",
+        selected["checkpoint_path"],
+        selected["repaired_losses"],
+        PRIOR_MISSES,
+    )
+    if development_only or selected["repaired_losses"] < minimum_repairs:
+        logger.info("Development evidence and the selected checkpoint are in %s", destination)
+        return
+
+    reference = selection["reference_adapter"]
+    selection_sha256 = file_sha256(selection_path)
+    scored = scorer.score.remote([reference, selected["adapter"]], {"fresh": suites["fresh"]}, seed)
+    before, after = scored["arms"]
+    report = {
+        "runtime": scored["runtime"],
+        "selection_sha256": selection_sha256,
+        "case_manifest": manifests["fresh"],
+        "reference_adapter": before["adapter"],
+        "adapter": after["adapter"],
+        "combined_weight_bytes": after["combined_weight_bytes"],
+        "reference": before["suites"]["fresh"],
+        "adapted": after["suites"]["fresh"],
+    }
+    write_report(fresh_path, report)
+    logger.info(
+        "Fresh tool sequences  %d/%d reference, %d/%d selected at %.3f GB. Results in %s",
+        report["reference"]["tool_successes"],
+        FRESH_CASES,
+        report["adapted"]["tool_successes"],
+        FRESH_CASES,
+        report["combined_weight_bytes"] / 1e9,
+        fresh_path,
+    )
 
 
 @app.local_entrypoint()
@@ -316,9 +541,7 @@ def main(
     if refinement:
         report["reference_adapter"] = reference
         report["case_manifest_sha256"] = case_manifest_sha256(suites[suite])
-    with destination.open("x") as handle:
-        json.dump(report, handle, indent=2)
-        handle.write("\n")
+    write_report(destination, report)
     for name, scores in report["suites"].items():
         for arm, score in scores.items():
             logger.info(

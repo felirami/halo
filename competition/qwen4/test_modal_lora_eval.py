@@ -5,18 +5,21 @@ import struct
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 from modal_baseline import ENDPOINT, evaluate_checkpoint
 from modal_lora_eval import (
     file_sha256,
     main,
+    precision,
+    rank_precision_candidates,
     require_run_path,
     require_score_adapter,
     score_adapter,
     verify_adapter_gguf,
 )
 from tool_eval import tasks
+from tool_lora_checkpoints import REFINED
 
 
 class AdapterEvalTest(unittest.TestCase):
@@ -137,3 +140,83 @@ class AdapterEvalTest(unittest.TestCase):
                 self.assertEqual(report["extra_adapted"][0]["score"]["tool_successes"], 2)
                 with self.assertRaisesRegex(ValueError, "changed after export"):
                     require_score_adapter(str(adapted), base.stat().st_size, "wrong digest")
+
+    def test_precision_ranks_repairs_then_dev_metrics_then_earliest_step(self):
+        checkpoints = {f"checkpoint-{step}": step for step in (8, 7, 6, 5, 2)}
+        arms = [
+            {
+                "adapter": {"file": path},
+                "suites": {
+                    "prior-misses": {"tool_successes": repairs},
+                    "development": {"tool_successes": calls, "task_successes": answers},
+                },
+            }
+            for path, (repairs, calls, answers) in zip(
+                checkpoints, [(3, 20, 20), (4, 17, 17), (4, 18, 15), (4, 18, 16), (4, 18, 16)], strict=True
+            )
+        ]
+        self.assertEqual([rank["step"] for rank in rank_precision_candidates(checkpoints, arms)], [2, 5, 6, 7, 8])
+
+    def test_precision_locks_before_fresh_and_retries_only_fresh(self):
+        cases = tasks()
+        suites = {"development": cases[:5], "prior-misses": cases[5:9], "fresh": cases}
+        paths = ["qwen4-tool-lora/continuation/halo/checkpoint-2", "qwen4-tool-lora/continuation/halo/checkpoint-4"]
+        reference = {
+            "file": f"{REFINED.directory}/lora.gguf",
+            "sha256": REFINED.gguf_sha256,
+            "peft_weights_sha256": REFINED.weights_sha256,
+            "peft_config_sha256": REFINED.config_sha256,
+        }
+        exports = [reference, *({"file": f"{path}/lora.gguf", "sha256": str(i)} for i, path in enumerate(paths))]
+        scorer = Mock()
+        fresh_attempts = []
+
+        with tempfile.TemporaryDirectory() as scratch:
+            output = Path(scratch)
+            selection_path = output / "selection.json"
+
+            def score(adapters, scheduled, seed):
+                self.assertEqual(seed, 42)
+                if "fresh" in scheduled:
+                    self.assertEqual(adapters, [reference, exports[2]])
+                    lock = json.loads(selection_path.read_text())
+                    self.assertEqual(lock["config"]["candidate_paths"], paths)
+                    self.assertEqual(lock["config"]["case_manifests"]["fresh"]["cases"], 40)
+                    fresh_attempts.append(file_sha256(selection_path))
+                    if len(fresh_attempts) == 1:
+                        raise TimeoutError("simulated lost worker")
+                else:
+                    self.assertFalse(selection_path.exists())
+                    self.assertEqual(set(scheduled), {"development", "prior-misses"})
+                return {
+                    "runtime": {"llama_build": "b13004"},
+                    "arms": [
+                        {
+                            "adapter": metadata,
+                            "combined_weight_bytes": 20_520_154_192,
+                            "suites": {name: {"tool_successes": count, "task_successes": count} for name in scheduled},
+                        }
+                        for count, metadata in enumerate(adapters, start=1)
+                    ],
+                }
+
+            scorer.score.remote.side_effect = score
+            with (
+                patch("modal_lora_eval.precision_case_suites", return_value=suites),
+                patch("modal_lora_eval.PrecisionScorer", return_value=scorer),
+                patch("modal_lora_eval.export_adapter") as exporter,
+            ):
+                exporter.remote.side_effect = exports
+                precision(",".join(paths), scratch, minimum_repairs=4)
+                self.assertTrue((output / "development.json").is_file())
+                self.assertTrue((output / "prior-misses.json").is_file())
+                self.assertFalse((output / "fresh.json").exists())
+                with self.assertRaisesRegex(TimeoutError, "lost worker"):
+                    precision(",".join(paths), scratch)
+                precision(",".join(paths), scratch)
+                self.assertEqual(exporter.remote.call_count, len(exports))
+                self.assertEqual(scorer.score.remote.call_count, 3)
+            report = json.loads((output / "fresh.json").read_text())
+            self.assertEqual(fresh_attempts, [report["selection_sha256"]] * 2)
+            self.assertEqual(report["reference"]["tool_successes"], 1)
+            self.assertEqual(report["adapted"]["tool_successes"], 2)

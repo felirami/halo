@@ -81,6 +81,8 @@ The recipe uses SDPA and unpacked text rows on one GPU. It trains rank-16 LoRA o
 
 The `refine` entry point in `competition/qwen4/modal_lora.py` restores the pinned step-52 adapter with fresh optimizer and scheduler state. `--ple-q1-0` simulates the deployed Q1_0 encoding on each fetched PLE row. The `refine-dev` and `refine-fresh` suites compare the continued adapter with step 52 using the same GGUF.
 
+The `precision` entry point continues the selected refinement with Q1_0 simulation enabled. Its training rows cover complete literal arguments and tool choice when several identifiers are present. The `precision` evaluator locks a checkpoint using development and prior-error cases before scoring it on the fresh suite.
+
 ## Balancing
 
 The router has no bias slot. On the family's own head `moe_balancing: auto` resolves to `aux_loss`. The Liger spec declares the head's in-head aux loss, so under the fused loss `output_router_logits` is refused and `auto` resolves to `none` with a warning; pick `bias_update_transient` (trainer-only, no export carries the bias) or `none` explicitly. `bias_update` raises ([Callbacks](../training-methods/callbacks.md#moe-balancing-modes)).
