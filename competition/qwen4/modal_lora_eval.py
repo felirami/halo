@@ -160,7 +160,7 @@ def export_adapter(adapter_path: str) -> dict:
     timeout=30 * 60,
     scaledown_window=2,
 )
-def score_adapter(adapter_path: str, suite: str, suites: dict[str, list[Task]], seed: int) -> dict:
+def score_adapter(adapter_path: str, suite: str, suites: dict[str, list[Task]], seed: int, compare_base: bool) -> dict:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     adapter = require_run_path(adapter_path)
     base_bytes = BASE.stat().st_size
@@ -194,7 +194,7 @@ def score_adapter(adapter_path: str, suite: str, suites: dict[str, list[Task]], 
         if local_base.stat().st_size != base_bytes:
             raise OSError("The staged GGUF copy is incomplete")
         report["stage_seconds"] = time.perf_counter() - started
-        if suite != "smoke":
+        if compare_base:
             logger.info("Scoring the base model on %s", ", ".join(suites))
             base_load, base_scores = evaluate_checkpoint(local_base, seed, limit, suites)
             for name, scores in base_scores.items():
@@ -224,8 +224,12 @@ def suite_cases(suite: str) -> list[Task]:
 
 
 @app.local_entrypoint()
-def main(adapter_path: str, suite: str = "smoke", seed: int = 42, output: str = "") -> None:
+def main(
+    adapter_path: str, suite: str = "smoke", seed: int = 42, output: str = "", adapter_only: bool = False
+) -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if adapter_only and suite != "dev":
+        raise ValueError("Adapter-only scoring is for checkpoint selection on the development suite")
     names = ("fresh", "confirmation") if suite == "heldout" else (suite,)
     suites = {name: suite_cases(name) for name in names}
     destination = Path(output) if output else Path(tempfile.mkdtemp(prefix="halo-qwen4-lora-")) / f"{suite}.json"
@@ -234,7 +238,7 @@ def main(adapter_path: str, suite: str = "smoke", seed: int = 42, output: str = 
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     exported = export_adapter.remote(adapter_path)
-    report = score_adapter.remote(exported["file"], suite, suites, seed)
+    report = score_adapter.remote(exported["file"], suite, suites, seed, suite != "smoke" and not adapter_only)
     report["adapter"] = exported
     with destination.open("x") as handle:
         json.dump(report, handle, indent=2)
