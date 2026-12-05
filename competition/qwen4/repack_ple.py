@@ -36,7 +36,7 @@ def write_repacked(
         raise ValueError("The output would replace an unknown tensor")
     writer = GGUFWriter(output, original.fields["general.architecture"].contents(), endianess=original.endianess)
     try:
-        writer.add_custom_alignment(original.alignment)
+        writer.add_custom_alignment(int(original.alignment))
         for name, field in original.fields.items():
             if name.startswith("GGUF.") or name in {"general.architecture", "general.alignment", "general.name"}:
                 continue

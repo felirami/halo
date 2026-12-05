@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 try:
     import numpy as np
@@ -34,7 +35,11 @@ class RepackPleTest(unittest.TestCase):
             base, bf16, candidate = root / "base.gguf", root / "bf16.gguf", root / "candidate.gguf"
             write_fixture(base, table, qtype.Q2_0, with_core=True)
             write_fixture(bf16, table, qtype.BF16, with_core=False)
-            report = repack(base, bf16, candidate)
+            real_alignment = GGUFWriter.add_custom_alignment
+            with patch.object(GGUFWriter, "add_custom_alignment", autospec=True, side_effect=real_alignment) as align:
+                report = repack(base, bf16, candidate)
+            padding = align.call_args.args[1]
+            self.assertEqual(GGUFWriter.ggml_pad(4_335_211_105, padding), 4_335_211_136)
 
             reader = GGUFReader(candidate)
             self.assertEqual(reader.alignment, 64)
