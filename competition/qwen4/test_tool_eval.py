@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from tool_eval import evaluate, tasks
+from tool_eval import evaluate, holdout_tasks, tasks
 
 
 def tool_call(name: str, arguments: dict, call_id: str) -> dict:
@@ -19,6 +19,13 @@ class ToolEvalTest(unittest.TestCase):
         self.assertEqual(len(cases), 40)
         self.assertEqual(len({case.name for case in cases}), 40)
         self.assertEqual({len(case.steps) for case in cases}, {1, 2, 3})
+
+    def test_holdout_has_distinct_cases(self):
+        baseline, holdout = tasks(), holdout_tasks()
+        self.assertEqual(len(holdout), 40)
+        self.assertEqual(len({case.name for case in holdout}), 40)
+        self.assertTrue({case.name for case in baseline}.isdisjoint(case.name for case in holdout))
+        self.assertTrue({case.prompt for case in baseline}.isdisjoint(case.prompt for case in holdout))
 
     def test_passes_exact_calls_and_forwards_each_tool_result(self):
         task = next(case for case in tasks() if len(case.steps) == 3)

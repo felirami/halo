@@ -224,8 +224,107 @@ def chat_request(endpoint: str, model: str, seed: int, messages: list[dict]) -> 
         return json.load(response)["choices"][0]["message"]
 
 
-def run(endpoint: str, model: str, seed: int, limit: int) -> dict[str, Any]:
-    cases = tasks()
+def holdout_tasks() -> list[Task]:
+    cases = []
+    projects = ("juniper", "kingfisher", "lark", "marigold", "nectar", "orchid", "pine", "quartz")
+    for number, project in enumerate(projects, start=1):
+        folder = f"/projects/{project}/reports"
+        path = f"{folder}/handover (signed).txt"
+        code = f"HAND-{2000 - 17 * number}"
+        cases.append(
+            Task(
+                f"{project}-handover",
+                f"Which handover code is written in {path}?",
+                (Step("read_file", {"path": path}, {"text": f"Handover {code} was signed yesterday."}),),
+                code,
+            )
+        )
+
+        title = "Capacity review"
+        oldest = f"{folder}/capacity-review-a.md"
+        code = f"CAP-{610 + 11 * number}"
+        cases.append(
+            Task(
+                f"{project}-old-document",
+                f"For {project}, look up '{title}' and return the review code from its earliest revision.",
+                (
+                    Step(
+                        "find_document",
+                        {"project": project, "title": title},
+                        {
+                            "matches": [
+                                {"revision": 11, "path": f"{folder}/capacity-review-c.md"},
+                                {"revision": 3, "path": oldest},
+                            ]
+                        },
+                    ),
+                    Step("read_file", {"path": oldest}, {"text": f"Review code is {code}."}),
+                ),
+                code,
+            )
+        )
+
+        title = "Restore archive verification"
+        issue_id = f"{project.upper()}-{180 + 7 * number}"
+        lookup = Step(
+            "find_issue",
+            {"project": project, "title": title},
+            {
+                "matches": [
+                    {"issue_id": issue_id, "status": "archived"},
+                    {"issue_id": f"{project.upper()}-{250 + number}", "status": "open"},
+                ]
+            },
+        )
+        issue_code = f"ARCH-{910 + 29 * number}"
+        memo = f"{folder}/archive note ({number}).txt"
+        issue = Step("get_issue", {"issue_id": issue_id}, {"audit_code": issue_code, "attachment_path": memo})
+        cases.append(
+            Task(
+                f"{project}-archived-issue",
+                f"Find the archived '{title}' ticket for {project}. What's the audit code recorded in the ticket?",
+                (lookup, issue),
+                issue_code,
+            )
+        )
+        memo_code = f"NOTE-{1110 + 23 * number}"
+        cases.append(
+            Task(
+                f"{project}-archive-memo",
+                f"Read the attachment on {project}'s archived '{title}' issue and return its sign-off code.",
+                (lookup, issue, Step("read_file", {"path": memo}, {"text": f"Sign-off code is {memo_code}."})),
+                memo_code,
+            )
+        )
+
+        build_id = f"release-{800 + 13 * number}"
+        code = f"PROD-{760 + 11 * number}"
+        cases.append(
+            Task(
+                f"{project}-production",
+                f"Return the approval code for {project}'s latest successful production deployment.",
+                (
+                    Step(
+                        "find_builds",
+                        {"project": project, "environment": "production"},
+                        {
+                            "builds": [
+                                {"build_id": f"release-{1250 + number}", "date": "2026-11-15", "status": "failed"},
+                                {"build_id": build_id, "date": "2026-11-12", "status": "success"},
+                                {"build_id": f"release-{920 - number}", "date": "2026-11-04", "status": "success"},
+                            ]
+                        },
+                    ),
+                    Step("get_build", {"build_id": build_id}, {"approval_code": code}),
+                ),
+                code,
+            )
+        )
+    return cases
+
+
+def run(endpoint: str, model: str, seed: int, limit: int, cases: list[Task] | None = None) -> dict[str, Any]:
+    cases = tasks() if cases is None else cases
     if not 1 <= limit <= len(cases):
         raise ValueError(f"Expected between 1 and {len(cases)} tasks, received {limit}")
     results = []

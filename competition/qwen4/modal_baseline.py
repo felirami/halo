@@ -13,7 +13,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 import modal
-from tool_eval import run, tasks
+from tool_eval import Task, run, tasks
 
 logger = logging.getLogger(__name__)
 
@@ -97,64 +97,76 @@ def wait_until_ready(server: subprocess.Popen, timeout: int = 240) -> None:
     raise TimeoutError("llama-server did not become ready")
 
 
-@app.function(image=image, gpu=GPU, cpu=4, memory=24_576, timeout=30 * 60)
-def evaluate_variant(label: str, seed: int, limit: int) -> dict:
-    variant = VARIANTS[label]
+def cuda_devices() -> str:
     devices = subprocess.check_output([SERVER, "--list-devices"], stderr=subprocess.STDOUT, text=True, timeout=30)
     if "CUDA0" not in devices:
         raise RuntimeError(f"Expected a CUDA device from llama-server\n{devices}")
+    return devices.strip()
+
+
+def evaluate_checkpoint(
+    checkpoint: Path, seed: int, limit: int, suites: dict[str, list[Task]]
+) -> tuple[float, dict[str, dict]]:
+    command = [
+        SERVER,
+        "--model",
+        str(checkpoint),
+        "--alias",
+        "qwen4",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8080",
+        "--ctx-size",
+        str(CONTEXT),
+        "--parallel",
+        "1",
+        "--device",
+        "CUDA0",
+        "--gpu-layers",
+        "all",
+        "--lazy-mode",
+        "off",
+        "--jinja",
+        "--reasoning",
+        "off",
+    ]
+    with (
+        tempfile.TemporaryFile() as server_log,
+        subprocess.Popen(command, stdout=server_log, stderr=subprocess.STDOUT) as server,
+    ):
+        try:
+            started = time.perf_counter()
+            wait_until_ready(server)
+            load_seconds = time.perf_counter() - started
+            reports = {name: run(ENDPOINT, "qwen4", seed, limit, cases) for name, cases in suites.items()}
+        except Exception:
+            log_end = server_log.seek(0, SEEK_END)
+            server_log.seek(max(0, log_end - 8_192))
+            logger.exception("llama-server log tail\n%s", server_log.read().decode(errors="replace"))
+            raise
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+    return load_seconds, reports
+
+
+@app.function(image=image, gpu=GPU, cpu=4, memory=24_576, timeout=30 * 60)
+def evaluate_variant(label: str, seed: int, limit: int) -> dict:
+    variant = VARIANTS[label]
+    devices = cuda_devices()
     with tempfile.TemporaryDirectory() as directory_name:
         directory = Path(directory_name)
         started = time.perf_counter()
         checkpoint = download(variant, directory)
         download_seconds = time.perf_counter() - started
-        command = [
-            SERVER,
-            "--model",
-            str(checkpoint),
-            "--alias",
-            "qwen4",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            "8080",
-            "--ctx-size",
-            str(CONTEXT),
-            "--parallel",
-            "1",
-            "--device",
-            "CUDA0",
-            "--gpu-layers",
-            "all",
-            "--lazy-mode",
-            "off",
-            "--jinja",
-            "--reasoning",
-            "off",
-        ]
-        with (
-            tempfile.TemporaryFile() as server_log,
-            subprocess.Popen(command, stdout=server_log, stderr=subprocess.STDOUT) as server,
-        ):
-            try:
-                started = time.perf_counter()
-                wait_until_ready(server)
-                load_seconds = time.perf_counter() - started
-                report = run(ENDPOINT, "qwen4", seed, limit)
-            except Exception:
-                log_end = server_log.seek(0, SEEK_END)
-                server_log.seek(max(0, log_end - 8_192))
-                logger.exception("llama-server log tail\n%s", server_log.read().decode(errors="replace"))
-                raise
-            finally:
-                server.terminate()
-                try:
-                    server.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    server.kill()
-                    server.wait()
+        load_seconds, reports = evaluate_checkpoint(checkpoint, seed, limit, {"baseline": tasks()})
     return {
-        **report,
+        **reports["baseline"],
         "variant": label,
         "repo": variant.repo,
         "revision": variant.revision,
@@ -163,7 +175,7 @@ def evaluate_variant(label: str, seed: int, limit: int) -> dict:
         "llama_build": LLAMA_BUILD,
         "context": CONTEXT,
         "gpu": GPU,
-        "llama_devices": devices.strip(),
+        "llama_devices": devices,
         "lazy_mode": "off",
         "download_seconds": download_seconds,
         "load_seconds": load_seconds,
