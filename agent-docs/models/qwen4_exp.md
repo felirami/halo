@@ -75,6 +75,8 @@ PEFT adapts attention (`q_proj`, `k_proj`, `v_proj`, `o_proj`) and GatedDeltaNet
 
 ### Qwen 4 35B tool-use recipe
 
+[Qwen4 35B tool use and compression](qwen4_tool_use.md) records the checkpoint lineage, paired evaluations and open questions for the competition project.
+
 `competition/qwen4/qwen4_sft.py` registers the Qwen 4 MoE text loader for the competition image's Transformers 5.24.1. The backport uses the Transformers 5.26.0 text model and the existing `qwen4_exp_text` checkpoint conversion. `competition/qwen4/modal_lora.py` stages the pinned `Qwen/Qwen4-35B-A3B` checkpoint and presents its text config and compatibility tokenizer to Halo SFT.
 
 The recipe uses SDPA and unpacked text rows on one GPU. It trains rank-16 LoRA on the four full-attention projections. `competition/qwen4/modal_lora_eval.py` converts the exported PEFT adapter to GGUF and runs paired tool-call evaluations with llama.cpp.

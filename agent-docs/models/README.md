@@ -144,6 +144,7 @@ Each family page covers its model-specific caveats (attention quirks, checkpoint
 - [Qwen3.5 / Qwen3.6 MoE](qwen3_5.md): hybrid linear/full attention; the shipped EP config trains 35B-A3B. The dense Qwen3.8-27B runs the dense path, Qwen3.8-2.4T-A95B the MoE one.
 - [Qwen3-Next](qwen3-next.md): Qwen3.5-MoE's block and hybrid attention under a router with a configurable renormalization; per-expert hub checkpoints.
 - [Qwen3.8-Flash-Next](qwen4_exp.md): Qwen3-Next's router over hyper-connection streams, sparse QSA attention and a 95 GiB n-gram table held in host memory (experimental).
+- [Qwen4 35B tool use and compression](qwen4_tool_use.md) covers the competition recipe, measured packages and remaining errors.
 - [GPT-OSS](gpt-oss.md): 20B/120B, GLU experts and attention sinks.
 - [GLM-4 MoE Lite](glm4.md): LoRA-style attention compression, 64 routed + shared experts.
 - [Laguna](laguna.md): Poolside MoE; its EP layer subclasses GLM-4 MoE Lite's, differing in the top-k weight default and the key spellings between hub and module.

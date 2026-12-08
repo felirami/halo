@@ -1,0 +1,390 @@
+{
+  "study": "halo-retain96 and halo-shrink96",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "revision": "849378c8db0d4537b7c6731738147378729d8920",
+  "reference": "joint96",
+  "volume": "halo-qwen4-experiments",
+  "training_image": "public.ecr.aws/whitecircle/halo@sha256:828187917641e74394a435d907de31fb69a8d3d579dc8cf974fc009e16f4040c",
+  "runtime": {
+    "image": "ghcr.io/ggml-org/llama.cpp@sha256:091da9235dfb3f858649605f6fdc326ec41d8b0babb9ce510acff982b9745087",
+    "context": 4096,
+    "ubatch": 512,
+    "parallel": 1,
+    "seed": 42,
+    "temperature": 0,
+    "reasoning": "off",
+    "load_mode": "mmap",
+    "lazy_mode": "off",
+    "tensor_override": "per_layer_token_embd=CPU",
+    "challenge_seeds": [
+      101,
+      202,
+      303
+    ]
+  },
+  "template_sha256": "fa5c7fb06ab489f810663114f507c0473460162d89721c3b6b85081a1b65da4f",
+  "protocols": {
+    "screen": [
+      [
+        "dev",
+        [
+          "practice",
+          "legacy_dev",
+          "copy",
+          "records",
+          "spans",
+          "ranking",
+          "history"
+        ]
+      ]
+    ],
+    "cold": [
+      [
+        "final",
+        [
+          "regression"
+        ]
+      ],
+      [
+        "dev",
+        [
+          "707",
+          "101",
+          "202",
+          "303",
+          "transfer"
+        ]
+      ]
+    ],
+    "combined": [
+      [
+        "dev",
+        [
+          "practice",
+          "legacy_dev",
+          "regression",
+          "101",
+          "202",
+          "303",
+          "transfer"
+        ]
+      ]
+    ]
+  },
+  "packages": {
+    "joint96": {
+      "total_bytes": 13736356768,
+      "base": {
+        "path": "qwen4-neon13/robust-v1/models/qwen4-neon13-nested.gguf",
+        "sha256": "587dbd921839e564dd661aca7be80ba68003089411ed20d6f9fe6b6ca97b4a73",
+        "bytes": 13728467392
+      },
+      "tool": {
+        "path": "qwen4-tool-lora/joint-from-step48-384-v1/halo/checkpoint-96/lora-b13004-993a20357f81b47e.f16.gguf",
+        "sha256": "910917f41e50cf167ca41d88340bd1b12f74b55e2002e9249d71a8b058faffe1",
+        "bytes": 6887488,
+        "scale": 1.0
+      },
+      "wording": {
+        "path": "qwen4-concise14/format-v1/echo-v2/qwen4-concise-role-r2.f16.gguf",
+        "sha256": "dc11659b217a1253285e7d97a8189e131773fc345e88b782e3776c2590af4dcf",
+        "bytes": 1001888,
+        "scale": 1.5
+      }
+    },
+    "continued64": {
+      "total_bytes": 13736356768,
+      "replaces": "joint96.tool",
+      "tool": {
+        "path": "qwen4-tool-lora/retain-from-joint96-384-v1/halo/checkpoint-64/lora-b13004-58d67f558dbaac14.f16.gguf",
+        "sha256": "f47dd8e87b752fa8e3c4a3e3f13e9cd8ef8b930fd55791a83acf29d3a5a3bebe",
+        "bytes": 6887488,
+        "scale": 1.0
+      }
+    },
+    "smaller": {
+      "total_bytes": 13677636512,
+      "replaces": "joint96.base",
+      "base": {
+        "path": "qwen4-neon13/robust-v1/models/qwen4-neon13-shrink96-d5-d16-v1.gguf",
+        "sha256": "13e38603baae75ee395be1bbb6bd561ef51b779901ae06ebaabe6056c770342e",
+        "bytes": 13669747136
+      }
+    }
+  },
+  "training_sources": {
+    "joint96": {
+      "directory": "qwen4-tool-lora/joint-from-step48-384-v1/halo/checkpoint-96",
+      "adapter_model_sha256": "d3a7bfc558fed33ea4c5789a6f16c08fbcbbe29447383ecabaa86205a6a80ba9",
+      "adapter_config_sha256": "def98f27d680ff55cbc41c58734ecd58daa6c043a77c59ca3b529dfe066f88e5"
+    },
+    "continued64": {
+      "directory": "qwen4-tool-lora/retain-from-joint96-384-v1/halo/checkpoint-64",
+      "adapter_model_sha256": "6a645286dd020a3116350a140beeed3d0028d0601c5bf72abadcb0c0db77dfd2",
+      "adapter_config_sha256": "def98f27d680ff55cbc41c58734ecd58daa6c043a77c59ca3b529dfe066f88e5"
+    }
+  },
+  "score_columns": [
+    "challenge_90",
+    "original_40",
+    "transfer_24"
+  ],
+  "copy_denominator": 24,
+  "one_entry_per_run": {
+    "joint96": {
+      "cold": [
+        [
+          69,
+          39,
+          23
+        ],
+        [
+          69,
+          39,
+          23
+        ],
+        [
+          69,
+          39,
+          23
+        ]
+      ],
+      "combined": [
+        [
+          71,
+          39,
+          20
+        ],
+        [
+          71,
+          39,
+          20
+        ],
+        [
+          71,
+          39,
+          20
+        ]
+      ],
+      "copy": [
+        21
+      ]
+    },
+    "continued64": {
+      "cold": [
+        [
+          68,
+          39,
+          23
+        ],
+        [
+          68,
+          39,
+          23
+        ],
+        [
+          68,
+          39,
+          23
+        ]
+      ],
+      "combined": [
+        [
+          67,
+          38,
+          20
+        ],
+        [
+          67,
+          38,
+          20
+        ],
+        [
+          67,
+          38,
+          20
+        ]
+      ],
+      "copy": [
+        24,
+        24,
+        24
+      ]
+    },
+    "smaller": {
+      "cold": [
+        [
+          66,
+          39,
+          22
+        ],
+        [
+          66,
+          39,
+          22
+        ],
+        [
+          66,
+          39,
+          22
+        ]
+      ],
+      "combined": [
+        [
+          72,
+          38,
+          22
+        ],
+        [
+          72,
+          38,
+          22
+        ],
+        [
+          72,
+          38,
+          22
+        ]
+      ],
+      "copy": [
+        23
+      ]
+    },
+    "joint96_first_turn_reset": {
+      "cold": [
+        [
+          70,
+          39,
+          23
+        ]
+      ],
+      "combined": [
+        [
+          70,
+          39,
+          23
+        ]
+      ],
+      "copy": [
+        21
+      ]
+    },
+    "continued64_inventory_reset": {
+      "cold": [
+        [
+          68,
+          39,
+          23
+        ]
+      ],
+      "combined": [
+        [
+          68,
+          39,
+          23
+        ]
+      ],
+      "copy": [
+        21
+      ]
+    }
+  },
+  "development_by_panel": {
+    "joint96": {
+      "practice": 8,
+      "legacy_dev": 23,
+      "copy": 21,
+      "records": 15,
+      "spans": 19,
+      "ranking": 23,
+      "history": 19
+    },
+    "continued64": {
+      "practice": 7,
+      "legacy_dev": 22,
+      "copy": 24,
+      "records": 17,
+      "spans": 20,
+      "ranking": 23,
+      "history": 19
+    },
+    "smaller": {
+      "practice": 3,
+      "legacy_dev": 23,
+      "copy": 23,
+      "records": 15,
+      "spans": 20,
+      "ranking": 23,
+      "history": 21
+    }
+  },
+  "joint96_first_turn_reset_copy": {
+    "n": 24,
+    "full": 21,
+    "reread_n": 8,
+    "reread_full": 5,
+    "diagnostics": {
+      "exact": 21,
+      "missing_or_invalid_call": 3
+    }
+  },
+  "knowledge": {
+    "joint96": {
+      "facts": {
+        "exact": 57,
+        "n": 320
+      },
+      "mc": {
+        "exact": 186,
+        "n": 240
+      },
+      "reason": {
+        "exact": 2,
+        "n": 80
+      }
+    },
+    "continued64": {
+      "facts": {
+        "exact": 53,
+        "n": 320
+      },
+      "mc": {
+        "exact": 189,
+        "n": 240
+      },
+      "reason": {
+        "exact": 4,
+        "n": 80
+      }
+    },
+    "smaller": {
+      "facts": {
+        "exact": 50,
+        "n": 320
+      },
+      "mc": {
+        "exact": 190,
+        "n": 240
+      },
+      "reason": {
+        "exact": 3,
+        "n": 80
+      }
+    }
+  },
+  "workspace_evidence_sha256": {
+    "halo-joint48/candidate-manifest.json": "e6363a26120b329319c26bb5076b18477365ea38449f708100a5ee022d0b9f0b",
+    "halo-retain96/candidate-manifest.json": "288a1b63dfacc4b11f70d0ae6deed000d48e3ccc1cc15ce6087ddbc8b1836261",
+    "halo-shrink96/evaluated-manifest.json": "8deb36a63eaf9ced14abf4a42266156fe6c6e222db8c2599a0ed1ed19329873b",
+    "halo-retain96/comparison.json": "d8e64f9c100ad9545339f134485aaf79165b70a42aa95bf7f1c625beffc37ae5",
+    "halo-retain96/copy-repeat.json": "4d5e73406a7364e0a47ce424cef941d7c6b2f83ea8f8569f7ef86b9ca301e7c8",
+    "halo-retain96/evaluation-lock.json": "951ecfd9c7434f9c1957736a4e07537e20f0ae6538846a213e39e009dd0fc33f",
+    "halo-retain96/training.json": "c5c730d621a339438ad2c96a135942ccfdcbb8b226ef252fb878d11473bbc744",
+    "halo-retain96/cache-comparison.json": "5adae480c44d292154dc17646235bc08a17665ab6f7a7002fbb7367ec84d870e",
+    "halo-retain96/joint-runtime-dev.json": "419082be03f5238bdab9276a89e844707e28da51df4bdf9239d4fe503c7a5965",
+    "halo-retain96/inventory-results.json": "0e8cb31a956b71649ff0e0b277e9d593a426133650ff4b75493b2faaa44a6421",
+    "halo-retain96/knowledge-comparison.json": "c0df42aab08893d9f8da987e5050f2c8dab810958b19022d229e0fdcfafe1bdd",
+    "halo-retain96/audit.json": "a3542ec7d64ff4bcc3fbc8c1b3774eb68eaae19264b1e42fd38effba364e9dbf",
+    "halo-shrink96/comparison.json": "c952e7d78d2068c61fb9acc3463976a9f8e876c3b4c1f4507efd0217c4338ab6"
+  }
+}
