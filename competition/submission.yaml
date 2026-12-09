@@ -102,11 +102,11 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "felirami/qwen4-35b-a3b-halo-gguf" # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: ""            # path of the Halo config you trained with
   command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
+  dataset: "felirami/qwen4-halo-whitecircle-grpo" # where your FULL training dataset is, on HuggingFace
   dataset_code: ""      # path of the code that generated it
   generated_with: []    # models that generated the data, each as "<service>: <model>"
   eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
@@ -128,7 +128,7 @@ partner:
     contrastive drills via Halo v1.3.1 create_whitecircle_policies.py and score_offline_grpo.py
     (full-conversation 5-item checklist policies, blended 70/30 with deterministic verifiable
     rewards across 587 disjoint groups over three training rounds).
-  url: ""           # where to look at what you built, for example a demo
+  url: "https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo" # where to look at what you built, for example a demo
   video: ""
 
 # ------------------------------------------------------------------------------------------------------------
@@ -157,7 +157,7 @@ final_review: false
 #      for example trajectories.tar.gz.
 trajectories: []
 builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
-writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
+writeup: "https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo" # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and

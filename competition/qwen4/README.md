@@ -2,8 +2,9 @@
 
 This directory documents our investigation into shrinking `Qwen/Qwen4-35B-A3B` below 14 GB while keeping exact multi-step tool use, factual recall, and reasoning. The model has 35B total parameters, 256 MoE experts with about 3B active parameters per token, 30 `linear_attention` layers, 10 `indexed_attention` layers, and a 2.88 GB `Q1_0` Per-Layer Embedding table.
 
-Our evidence spans 10 locked arms across 70 fresh single-use H100 confirmation runs with zero run-to-run variance. It also includes 587 disjoint WhiteCircle-scored GRPO groups, 8 B200 Halo `v1.3.1` training runs, and measured NVIDIA L4 VRAM and speed profiles.
+Our evidence spans 11 locked arms across 77 fresh single-use H100 confirmation runs with zero run-to-run variance. It also includes 587 disjoint WhiteCircle-scored GRPO groups, 9 B200 Halo `v1.3.1` training runs, clean-room Ubuntu Linux verification on HuggingFace Jobs, and measured NVIDIA L4 VRAM and speed profiles.
 
+- [Interactive writeup and Pareto explorer (HuggingFace Space)](https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo)
 - [Technical research record](../../agent-docs/models/qwen4_tool_use.md) · [Pinned research snapshot](research_snapshot.json)
 - [Multi-hardware deployment guide](hardware/README.md) · [Cross-platform launcher](hardware/launch_qwen4.py)
 - [Halo text training recipe](../../agent-docs/models/qwen4_exp.md#qwen-4-35b-tool-use-recipe)
@@ -57,8 +58,9 @@ Using the pinned `blackwell-1.3.1` Halo image on B200 workers, we trained `r=16,
 - Round 4 tested exact `joint +96`-anchored OPSD in `halo-qwen4-opsd`. Rounds 1 to 3 showed that Halo's PEFT `kl_beta` anchors to the unadapted base with adapters off, producing `positive/kl_mean = 1.075` nats/tok. Fast-merging `joint +96` into its three BF16 shards in 8.2 seconds and training a fresh `r=8, alpha=16` delta LoRA with `kl_beta=0.04` dropped `positive/kl_mean` 46× to 0.0234 nats/tok. On H100 dev screening, exact composed `r=24` at step 60 reached 129/168 with a peak 19/24 records score and 28/96 dev facts. Truncating `r=24` to `r=16` via QR-SVD retained 99.95% of Frobenius energy yet dropped dev tools from 129 to 123, proving that even 0.05% attention weight loss alters MoE routing. Because dev scores stayed below our confirmed 133 to 134/168 arms, we stopped without running an H100 confirmation.
 
 - Round 5 unlocked all 30 `linear_attention` layers (`linear_attn.out_proj` -> `blk.{L}.ssm_out.weight`) in `halo-qwen4-all40-opsd`. Checking `llama.cpp b13004` source showed native V-head LoRA permutation and `build_lora_mm` support on `ssm_out`, while Halo's EP check rejected PEFT inside `mlp.shared_expert`. Training a fresh `r=16, alpha=32` `out_proj` delta (`60` tensors) with `kl_beta=0.04` anchored to merged `joint +96` improved dev facts to 30/96 at step 60, copying to 23/24 at step 120, and legacy dev plus ranking to 24/24 at step 90 while leaving `joint +96` frozen. Unioning `85% joint +96 + 15% v1-kl004-s60` on the 10 `indexed_attention` layers with `step60-linattn` on the 30 `linear_attention` layers (`140` tensors, `12.79 MB`, zero SVD error) gave `all40-ortho-j85v15-lin60` at 13.6466 GB (`-89.78 MB`). Across 7 single-use H100 runs, it became the first package to hold `39/40` original tools and `23/24` preferred transfer in both orders simultaneously without a cache reset, scoring `[71, 39, 23]` cold (`707 = 8`) and `[68, 39, 23]` in longer sessions alongside a record `9/24` practice score (`133/168` dev), `186/240` MMLU, `64/80` arithmetic, `37/40` blind facts, and `49/320` PopQA (`63/320` contains).
+- Round 6 trained all 40 layers jointly in `halo-qwen4-joint40-opsd`. Anchoring `kl_beta=0.04` to merged `joint +96` across all 70 non-EP attention projections (`q_proj, k_proj, v_proj, o_proj` plus 30 `linear_attn.out_proj`, 3.19M trainable params, `r=8, alpha=16`) on 587 WhiteCircle-scored groups with 2× factual-retention weighting gave a balanced 55/45 Frobenius update split. Using per-tensor LoRA rank scaling in `llama.cpp b13004` (`scale = alpha / r_tensor`), setting `alpha=48` composed exact `r=24` `indexed_attention` pairs alongside `r=8` `linear_attention` pairs pre-scaled by `B/3` into a single 140-tensor `13.28 MB` F16 GGUF with zero SVD truncation error at 13.6471 GB (`-89.29 MB`, `10,907 MiB` VRAM). Across 7 single-use H100 runs, `joint40-opsd-f2x-s70` set new campaign highs on MMLU at `194/240` (+8 vs control), Reason80 at 256 tokens at `72/80` (+10.0 pp, paired 95% CI +0.39 to +19.61 pp), seed `707` at `9/10`, and blind arithmetic at `40/40`. It held exact zero-drift `[69, 39, 23]` across all three cold and all three longer-session repeats, kept `65/320` PopQA contains parity (`48/320` exact due to 17 parenthetical elaborations), and scored `132/168` dev tools with `23/24` copying and `9/24` practice.
 
-## Complete audited table across 70 single-use H100 runs
+## Complete audited table across 77 single-use H100 runs
 
 Every row passed offline `retain_scoring.replay` verification across three cold runs, three longer-session runs on six distinct H100 workers, 640 knowledge items, 80 arithmetic items at 256 tokens, 80 blind items, and 168 dev tools:
 
@@ -75,6 +77,7 @@ Every row passed offline `retain_scoring.replay` verification across three cold 
 | `rd2-l39-iq2xs-s + light-j75-v1s60-25` | 13.5610 | -175.37 | 10,825 MiB | `[71, 39, 22]` (`8`) | `[71, 39, 21]` | 134 (`23/24`) | 193 | 51 (`62`) | 67/80 | 40+36 |
 | `zb-iq4xs + v3soup-j75-l25s80-25` | 13.6407 | -95.68 | 10,903 MiB | `[67, 39, 22]` (`6`) | `[68, 38, 24]` | 134 (`22/24`) | 190 | 53 (`65`) | 67/80 | 40+36 |
 | `zb-iq4xs + all40-ortho-j85v15-lin60` | 13.6466 | -89.78 | 10,907 MiB | `[71, 39, 23]` (`8`) | `[68, 39, 23]` | 133 (`22/24`) | 186 | 49 (`63`) | 64/80 | 39+37 |
+| `zb-iq4xs + joint40-opsd-f2x-s70` | 13.6471 | -89.29 | 10,907 MiB | `[69, 39, 23]` (`9`) | `[69, 39, 23]` | 132 (`23/24`) | 194 | 48 (`65`) | 72/80 | 40+36 |
 
 ## Consumer hardware deployment from 5.4 GiB to 10.4 GiB VRAM
 
@@ -91,8 +94,8 @@ See [hardware/README.md](hardware/README.md) and [hardware/launch_qwen4.py](hard
 
 ## Open next steps
 
-No single `r=16` attention-only LoRA yet holds 24/24 copying, 22/24 longer-session transfer, 69/90 challenges, 39/40 original tools in both orders, and 55/320 strict PopQA together. Step 48 therefore remains the project default. Three concrete paths remain open for future runs:
+No single LoRA yet holds 24/24 copying, 22/24 longer-session transfer, 69/90 challenges, 39/40 original tools in both orders, and 55/320 strict PopQA together, though `joint40-opsd-f2x-s70` now satisfies all order-invariance, challenge, transfer, MMLU, arithmetic, and PopQA contains gates together (within 1 copying case of 24/24 and with 17 parenthetical PopQA wrappers). Step 48 therefore remains the project default. Three concrete paths remain open for future runs:
 
-1. Jointly tune both the 10 `indexed_attention` layers and the 30 `linear_attention` layers in a single OPSD run with factual-retention weighting so `23/24` both-order transfer, `24/24` copying, and `55/320` strict PopQA align in one checkpoint.
+1. Add a concise post-format or higher word-adapter scale check on `joint40-opsd-f2x-s70` to strip the 17 parenthetical PopQA suffixes while keeping its `72/80` arithmetic, `194/240` MMLU, and `[69, 39, 23]` zero-drift tool scores intact.
 2. Run Halo `v1.3.1` Online GRPO with `routing_replay: rollout` to eliminate router-tie drift across the roughly 32% borderline MoE tokens. That requires pairing `vllm-0.32.0-1.3.1` with `blackwell-1.3.1`, as `blackwell-1.3.1` does not bundle `vllm`.
 3. Fuse orthogonal Hadamard rotations from SpinQuant or QuaRot into adjacent RMSNorm and linear weights to flatten the 481.9× `result_norm` and 91.22× Layer 39 outliers before low-bit quantization, and evaluate native NVFP4 on Blackwell hardware.

@@ -158,6 +158,7 @@ and 0.798 on wrapped tool outputs) and blended 70/30 with verifiable rewards bef
 | `rd2-l39-iq2xs-s + light-j75-v1s60-25` | 13,560,982,048 | 10,825 MiB | 23 | 71, 39, 22 (×3) | 71, 39, 21 (×3) | 51 | 193 | 67/80 | 40/40, 36/40 |
 | `zb-iq4xs + v3soup-j75-l25s80-25` | 13,640,673,824 | 10,903 MiB | 22 | 67, 39, 22 (×3) | 68, 38, 24 (×3) | 53 | 190 | 67/80 | 40/40, 36/40 |
 | `zb-iq4xs + all40-ortho-j85v15-lin60` | 13,646,576,128 | 10,907 MiB | 22 | 71, 39, 23 (×3) | 68, 39, 23 (×3) | 49 | 186 | 64/80 | 39/40, 37/40 |
+| `zb-iq4xs + joint40-opsd-f2x-s70` | 13,647,067,552 | 10,907 MiB | 23 | 69, 39, 23 (×3) | 69, 39, 23 (×3) | 48 | 194 | 72/80 | 40/40, 36/40 |
 
 Interpolating 75% `joint +96` with 25% `grpo-v1-wc-kl004-step60` (`light-j75-v1s60-25`) on
 `nonexp-zb-imatrix-iq4xs` restored 24/24 copying, reached 133/168 dev tools, 8/10 on seed 707, 192/240
@@ -201,3 +202,15 @@ package to hold `39/40` original tools and `23/24` preferred transfer in both or
 reset, scoring `71, 39, 23` cold (`707 = 8`) and `68, 39, 23` in longer sessions, with `133/168` dev
 tools (`9/24` practice), `186/240` MMLU, `64/80` arithmetic, `37/40` blind facts, and `49/320` PopQA
 (`63/320` contains).
+
+In `halo-qwen4-joint40-opsd`, we jointly co-adapted all 40 layers (`q_proj`, `k_proj`, `v_proj`,
+`o_proj`, and 30 `linear_attn.out_proj`, `r=8, alpha=16`) in one `kl_beta=0.04` OPSD run anchored to
+merged `joint +96` across 587 WhiteCircle-scored groups with 2× factual-retention weighting. Using
+per-tensor LoRA scaling in `llama.cpp b13004`, setting `alpha=48` composed exact `r=24`
+`indexed_attention` tensors and `r=8` `linear_attention` tensors pre-scaled by `B/3` into one
+140-tensor `13.28 MB` F16 GGUF with zero SVD error at 13,647,067,552 bytes (`-89.29 MB`, `10,907 MiB`
+VRAM). Across seven fresh H100 runs, `joint40-opsd-f2x-s70` reached `194/240` MMLU (+8 vs control),
+`72/80` arithmetic at 256 tokens (+10.0 pp, paired 95% CI +0.39 to +19.61 pp), `9/10` on seed `707`,
+`40/40` blind arithmetic, `65/320` PopQA contains parity (`48/320` exact due to 17 parenthetical
+elaborations), `132/168` dev tools (`23/24` copying, `9/24` practice), and exact zero-drift
+`69, 39, 23` across all three cold and all three longer-session repeats.
