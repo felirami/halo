@@ -1,0 +1,52 @@
+# Halo v1.3.1 Offline GRPO recipe for joint all-40-layer OPSD on Qwen/Qwen4-35B-A3B.
+# Anchors KL to the BF16-merged joint +96 reference across all 70 non-EP attention projections
+# (10 indexed_attention q/k/v/o + 30 linear_attention out_proj) on 587 WhiteCircle-scored groups.
+text_only_model: true
+tokenizer_subfolder: tokenizer-compat
+attn_implementation: sdpa
+moe_balancing: none
+test_size: 0.03
+tools_field: tools
+reasoning_effort_field: reasoning_effort
+use_peft: true
+lora_r: 8
+lora_alpha: 16
+lora_dropout: 0.0
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - out_proj
+loss_type: grpo
+advantage_method: z_norm
+best_completion_emphasis: 1.5
+kl_beta: 0.04
+min_log_prob: -3.0
+use_chunked_grpo_logprobs: true
+max_prompt_length: 2048
+max_completion_length: 256
+bf16: true
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 2
+gradient_accumulation_steps: 8
+num_train_epochs: 1.0
+learning_rate: 3.0e-06
+weight_decay: 0.0
+lr_scheduler_type: cosine
+warmup_steps: 12
+drop_degenerate_groups: true
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true
+save_strategy: steps
+save_steps: 35
+save_total_limit: 8
+save_only_model: true
+eval_strategy: "no"
+logging_steps: 1
+logging_first_step: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 2
+seed: 42
