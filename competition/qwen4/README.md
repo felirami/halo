@@ -1,9 +1,95 @@
-# Qwen4 35B experiments
+# Shrinking Qwen4-35B-A3B for consumer hardware
 
-The [research record](../../agent-docs/models/qwen4_tool_use.md) explains the project goal, which
-checkpoint serves as the control, what failed and which questions remain open. The
-[research snapshot](research_snapshot.json) gives exact package identities and results per run.
+This directory documents our investigation into shrinking `Qwen/Qwen4-35B-A3B` below 14 GB while keeping exact multi-step tool use, factual recall, and reasoning. The model has 35B total parameters, 256 MoE experts with about 3B active parameters per token, 30 `linear_attention` layers, 10 `indexed_attention` layers, and a 2.88 GB `Q1_0` Per-Layer Embedding table.
 
-The [Halo training recipe](../../agent-docs/models/qwen4_exp.md#qwen-4-35b-tool-use-recipe) covers
-the loader and LoRA scripts in this directory. Later experiments live in the shared workspace
-alongside the private checkout. Its `HANDOFF.md` links the experiment code and offline checks.
+Our evidence spans 9 locked arms across 63 fresh single-use H100 confirmation runs with zero run-to-run variance. It also includes 587 disjoint WhiteCircle-scored GRPO groups, 7 B200 Halo `v1.3.1` training runs, and measured NVIDIA L4 VRAM and speed profiles.
+
+- [Technical research record](../../agent-docs/models/qwen4_tool_use.md) · [Pinned research snapshot](research_snapshot.json)
+- [Multi-hardware deployment guide](hardware/README.md) · [Cross-platform launcher](hardware/launch_qwen4.py)
+- [Halo text training recipe](../../agent-docs/models/qwen4_exp.md#qwen-4-35b-tool-use-recipe)
+
+## From 20.51 GB to the 13.74 GB control
+
+Earlier runs compressed `Qwen/Qwen4-35B-A3B` from 20.51 GB to 15.99 GB and then to the 13.7364 GB reference package (`13,736,356,768 B`). That control pairs `qwen4-neon13-nested.gguf` with a 6.89 MB F16 tool LoRA at scale 1.0 and a 1.00 MB concise wording LoRA at scale 1.5. Both adapters trained via Halo SFT on B200 workers in `modal_lora.py` and exported via `modal_lora_eval.py`.
+
+Two checkpoints defined our December 8 baseline. Step 48 kept tool copying clean and remains the project default until one smaller package clears every tool, transfer, copying, and factual gate together. Joint +96 descended from checkpoint 68 through Step 48 plus 96 updates and serves as the experimental control.
+
+Under the locked H100 protocol using `llama.cpp b13004`, 4,096 context, microbatch 512, greedy decoding, and three fresh single-use H100 runs per order, Joint +96 scored:
+
+- Cold order (`×3`): 69/90 challenges, 39/40 original tools, 23/24 transfer, and 7/10 on seed 707.
+- Longer sessions (`×3`): 71/90 challenges, 39/40 original tools, and 20/24 transfer.
+- Development tools: 127/168 total and 21/24 copying.
+- Knowledge panel of 640 items: 186/240 MMLU and 57/320 PopQA exact, with 65/320 contains-matches.
+- Reasoning and blind checks at `max_tokens=256`: 64/80 arithmetic after fixing an earlier 24-token truncation that capped control at 2/80, plus 40/40 arithmetic and 37/40 facts on an 80-item disjoint blind benchmark.
+
+The target was to shrink the package further on disk and VRAM while reaching 24/24 copying and at least 22/24 longer-session transfer. One package also had to hold at least 69/90 challenges, 39/40 original tools in both orders, and full factual and reasoning parity.
+
+## The MoE routing butterfly floor
+
+In `halo-nonexp-rd1`, we audited all 761 non-expert tensors totaling 2.07 GB and the 16-head `Q1_0` PLE table totaling 2.88 GB. That audit exposed a hard structural floor in deep 256-expert MoE quantization.
+
+Casting the 40 MoE router tensors (`ffn_gate_inp.weight`, 83.9 MB) from `F32` back to their native upstream `BF16` weights introduces zero weight error, yet incurs 0.022 mean KLD across four non-eval domains. BF16 GEMM rounding flips borderline top-8/256 expert ties across 40 cascading layers. Any pre-Layer-40 quantization crosses this butterfly floor and drops 7 to 14 exact PopQA facts. Quantizing earlier non-expert layers in `nonexp-safe` at 13.455 GB fell to 47/320 PopQA, and shrinking expert down-projections in Layers 5 and 16 fell to 50/320.
+
+Pruning PLE trigram heads also hurt factual recall. Dropping two heads in `ple2tri` at 13.376 GB saved 360 MB and reached 24/24 copying and 188/240 MMLU, yet dropped PopQA to 46/320. In `halo-zb-rd2`, closed-form ridge regression on `blk.1.ple_{key,value}.weight` at 13.201 GB recovered 39.4% of value-projection MSE and lifted MMLU to 190/240 and arithmetic to 68/80. Even with ridge recovery, PopQA fell to 49/320 and blind arithmetic fell to 38/40, showing that the `Q1_0` PLE table stores rare-entity factual recall.
+
+## Zero-butterfly post-Layer-40 and Layer 39 compression
+
+Because pre-Layer-40 perturbations cascade through downstream routers, safe compression targets weights at or after Layer 39, which feeds zero downstream routers, plus post-Layer-40 output projections.
+
+Direct `cb_eval` activation capture over 11,284 general-domain tokens measured steep channel outliers across these sites:
+
+| Tensor site | Downstream routers | Channel outlier ratio | Observed outcome |
+|---|---:|---:|---|
+| `result_norm -> output.weight` | 0 | 481.9× | Imatrix `IQ4_XS` saves 77.5 MB at 0.0059 mean KLD |
+| `blk.39.ffn_{gate,up}_exps` | 0 | 91.22× | 3.5× lower encyclopedic ΔlnPPL than Layer 38 for identical -62.91 MB |
+| `blk.38.ffn_{gate,up}_exps` | 1 | 58.66× | Feeding one downstream router amplifies encyclopedic ΔlnPPL 3.5× |
+| `blk.39.ffn_down_exps` | 0 | 4,572× max/p50 | `ggml_quantize_chunk` per-expert imatrix hits KLD optimum at 0.01203; explicit SwiGLU AWQ (`α=0.25–0.75`) did not reduce ΔlnPPL |
+
+This produced two verified smaller base models. `nonexp-zb-imatrix-iq4xs` at 13.6407 GB saves 95.68 MB on disk and 92 MiB of H100 VRAM. It quantizes only `output.weight` with imatrix `IQ4_XS` plus `output_hc_{down,up}` and `indexer.{q,k}_proj` at `Q8_0`. Paired with `joint +96`, it beats or matches control on cold challenges, longer-session challenges, longer-session transfer, arithmetic, MMLU on 240/240 items, and blind tests on 80/80 items. PopQA contains-matches hold at 65/320, with 55/320 exact and a 95% CI of -1.49 to +0.24 pp. Extending per-expert imatrix `IQ2_XS/S` compression to zero-router Layer 39 in `rd2-zb-iq4xs-l39-iq2xs-s` reaches 13.5610 GB, saving 175.37 MB and 168 MiB VRAM.
+
+## Halo v1.3.1 quantized-rollout Offline GRPO and WhiteCircle
+
+Using the pinned `blackwell-1.3.1` Halo image on B200 workers, we trained `r=16, alpha=32` attention LoRAs directly on quantized-GGUF rollouts. WhiteCircle `view: full` checklist policies scored every rollout via `create_whitecircle_policies.py` and `score_offline_grpo.py`. Rewards blended 70% verifiable exact scoring with 30% WhiteCircle policy scores across 587 disjoint groups, audited at zero overlap across all 332 eval and dev tool tasks, 115 eval tools, and 586 eval, dev, and blind fact entities.
+
+- Round 1 sampled 202 quantized-rollout groups and 1,296 completions on `gwc_*` schemas. Interpolating 75% `joint +96` with 25% `grpo-v1-wc-kl004-step60` in `light-j75-v1s60-25` restored 24/24 copying, lifted MMLU to 192/240 and arithmetic to 68/80, and held 70/90, 39/40, 23/24 cold and 72/90, 39/40, 21/24 in longer sessions. Pairing it with `rd2-l39-iq2xs-s` at 13.5610 GB hit 134/168 dev tools and 193/240 MMLU.
+- Round 2 added 160 surgical tool-discipline groups and 880 completions on `gwc2_*` schemas targeting wrapped codes, redundant tool calls, repeat lookups, and cross-session prefixes. `grpo-v2-wc-kl0005-s80` lifted longer-session transfer to 22/24, copying to 23/24, and MMLU to 192/240.
+- Round 3 sampled 160 disjoint short-answer factual prompts plus 65 long-session `gwc3_*` anti-wrapper groups on `nonexp-zb-imatrix-iq4xs + light-j75-v1s60-25`. Greedy rollouts exposed 25/160 wrapped or parenthetical factual errors. WhiteCircle scored exact replies at 1.000 versus 0.820 on non-exact facts and 0.798 on wrapped tool outputs. The resulting soup `v3soup-j75-l25s80-25` recovered PopQA contains-matches to 65/320 with 53/320 exact, lifted longer-session transfer to 24/24 across all three repeats, and hit 134/168 dev tools, while trading cold challenges to 67/90 and copying to 22/24.
+- Round 4 tested exact `joint +96`-anchored OPSD in `halo-qwen4-opsd`. Rounds 1 to 3 showed that Halo's PEFT `kl_beta` anchors to the unadapted base with adapters off, producing `positive/kl_mean = 1.075` nats/tok. Fast-merging `joint +96` into its three BF16 shards in 8.2 seconds and training a fresh `r=8, alpha=16` delta LoRA with `kl_beta=0.04` dropped `positive/kl_mean` 46× to 0.0234 nats/tok. On H100 dev screening, exact composed `r=24` at step 60 reached 129/168 with a peak 19/24 records score and 28/96 dev facts. Truncating `r=24` to `r=16` via QR-SVD retained 99.95% of Frobenius energy yet dropped dev tools from 129 to 123, proving that even 0.05% attention weight loss alters MoE routing. Because dev scores stayed below our confirmed 133 to 134/168 arms, we stopped without running an H100 confirmation.
+
+## Complete audited table across 63 single-use H100 runs
+
+Every row passed offline `retain_scoring.replay` verification across three cold runs, three longer-session runs on six distinct H100 workers, 640 knowledge items, 80 arithmetic items at 256 tokens, 80 blind items, and 168 dev tools:
+
+| Configuration | Size (GB) | ΔMB | Ready VRAM | Cold (`×3`) `[chal, orig, tr]` (`707`) | Longer (`×3`) `[chal, orig, tr]` | Dev (`copy`) | MMLU `/240` | PopQA `/320` (`contains`) | Arith `@256` | Blind `@256` |
+|---|---:|---:|---:|---|---|---|---:|---|---:|---|
+| Control (`neon13 + joint +96`) | 13.7364 | 0.00 | 10,993 MiB | `[69, 39, 23]` (`7`) | `[71, 39, 20]` | 127 (`21/24`) | 186 | 57 (`65`) | 64/80 | 40+37 |
+| `zb-iq4xs + joint +96` | 13.6407 | -95.68 | 10,901 MiB | `[70, 39, 23]` (`7`) | `[72, 39, 21]` | 127 (`21/24`) | 186 | 55 (`65`) | 65/80 | 40+37 |
+| `zb-q4k + joint +96` | 13.6566 | -79.79 | 10,917 MiB | `[70, 39, 22]` (`7`) | `[72, 39, 21]` | 127 (`21/24`) | 186 | 56 (`65`) | 65/80 | 40+37 |
+| `rd2-l39-iq2s + joint +96` | 13.5778 | -158.60 | 10,841 MiB | `[69, 38, 23]` (`7`) | `[72, 39, 21]` | 124 (`20/24`) | 186 | 53 (`65`) | 65/80 | 40+37 |
+| `zb-iq4xs + grpo-v1-wc-kl004-s60` | 13.6407 | -95.68 | 10,901 MiB | `[68, 39, 21]` (`8`) | `[70, 39, 22]` | 130 (`23/24`) | 189 | 54 (`66`) | 63/80 | 40+37 |
+| `zb-iq4xs + soup-j50-k60-50` | 13.6407 | -95.68 | 10,901 MiB | `[73, 39, 24]` (`9`) | `[67, 38, 24]` | 132 (`22/24`) | 192 | 51 (`61`) | 65/80 | 40+37 |
+| `zb-iq4xs + grpo-v2-wc-kl0005-s80` | 13.6407 | -95.68 | 10,901 MiB | `[67, 39, 23]` (`8`) | `[70, 39, 22]` | 130 (`23/24`) | 192 | 50 (`60`) | 63/80 | 39+37 |
+| `zb-iq4xs + light-j75-v1s60-25` | 13.6407 | -95.68 | 10,901 MiB | `[70, 39, 23]` (`8`) | `[72, 39, 21]` | 133 (`24/24`) | 192 | 51 (`61`) | 68/80 | 40+36 |
+| `rd2-l39-iq2xs-s + light-j75-v1s60-25` | 13.5610 | -175.37 | 10,825 MiB | `[71, 39, 22]` (`8`) | `[71, 39, 21]` | 134 (`23/24`) | 193 | 51 (`62`) | 67/80 | 40+36 |
+| `zb-iq4xs + v3soup-j75-l25s80-25` | 13.6407 | -95.68 | 10,903 MiB | `[67, 39, 22]` (`6`) | `[68, 38, 24]` | 134 (`22/24`) | 190 | 53 (`65`) | 67/80 | 40+36 |
+
+## Consumer hardware deployment from 5.4 GiB to 10.4 GiB VRAM
+
+Direct tests on NVIDIA L4 in `halo-qwen4-next` showed that `llama.cpp b13004` already places `per_layer_token_embd.weight` in host CPU RAM under `--gpu-layers all`, with 96/96 identical dev-fact outputs. That removes 2.75 GiB from GPU VRAM without pruning PLE heads. Selective `-ot` upper-layer MoE expert offloading keeps all 40 `F32` routers, all attention layers, shared experts, and KV cache on GPU across smaller GPUs:
+
+| Deployment tier | Peak VRAM at 4,096 ctx | Prefill tok/s | Decode tok/s | Profile |
+|---|---:|---:|---:|---|
+| 12 GB+ NVIDIA or 24 GB+ Mac | 10,601 MiB | 318.6 | 70.4 | `nvidia-12gb` / `macos-metal-24gb` |
+| 8 GB GPU with 16 MoE layers on CPU | 7,321 MiB | 159.8 | 47.2 | `nvidia-8gb` / `windows-vulkan-8gb` |
+| 6 GB GPU with 24 MoE layers on CPU | 5,559 MiB | 111.6 | 37.1 | `nvidia-6gb` |
+| CPU-only on 8 vCPU | Host RAM only | 51.5 | 12.6 | `cpu-only` |
+
+See [hardware/README.md](hardware/README.md) and [hardware/launch_qwen4.py](hardware/launch_qwen4.py) for commands covering macOS, iOS and iPadOS, NVIDIA, and Windows.
+
+## Open next steps
+
+No single `r=16` attention-only LoRA yet holds 24/24 copying, 22/24 longer-session transfer, 69/90 challenges, 39/40 original tools in both orders, and 55/320 strict PopQA together. Step 48 therefore remains the project default. Three concrete paths remain open for future runs:
+
+1. Extend LoRA beyond the 10 `indexed_attention` layers to the 30 `linear_attention` layers to relieve the attention capacity bottleneck.
+2. Run Halo `v1.3.1` Online GRPO with `routing_replay: rollout` to eliminate router-tie drift across the roughly 32% borderline MoE tokens. That requires pairing `vllm-0.32.0-1.3.1` with `blackwell-1.3.1`, as `blackwell-1.3.1` does not bundle `vllm`.
+3. Fuse orthogonal Hadamard rotations from SpinQuant or QuaRot into adjacent RMSNorm and linear weights to flatten the 481.9× `result_norm` and 91.22× Layer 39 outliers before low-bit quantization, and evaluate native NVFP4 on Blackwell hardware.

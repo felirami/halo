@@ -167,3 +167,26 @@ and long-session anti-wrapper rollouts in `v3soup-j75-l25s80-25` recovered PopQA
 all three repeats, while trading cold challenges to 67/90 and copying to 22/24. Because no single
 adapter yet meets all tool, transfer, copying, and strict PopQA gates simultaneously, Step 48 remains
 the project default.
+
+### `joint +96`-anchored OPSD, SwiGLU AWQ, and consumer VRAM tiers
+
+Two low-cost follow-up studies in `halo-qwen4-opsd` and `halo-qwen4-next` tested teacher-anchored
+KL, Layer 39 per-expert SwiGLU AWQ, and consumer GPU VRAM offloading.
+
+Merging `joint +96` into the three BF16 shards holding its 40 attention weights took 8.2 seconds.
+Training a fresh `r=8, alpha=16` delta LoRA with `kl_beta=0.04` in Halo `v1.3.1` cut
+`positive/kl_mean` 46×, from `1.075` to `0.0234` nats/tok across 427 WhiteCircle-scored groups. On
+exact H100 dev screening, composed `r=24` at step 60 reached `129/168` dev tools, `19/24` records,
+`22/24` copy, and `28/96` dev facts. Top-16 QR-SVD retained 99.95% of Frobenius energy yet dropped
+to `123/168`. This confirms both MoE routing sensitivity and the 10-layer `indexed_attention`
+capacity limit. Because dev scores trailed `light-j75-v1s60-25` and `v3soup-j75-l25s80-25`, no
+H100 confirmation ran.
+
+Direct activation capture found a 4,572× max/median outlier ratio inside `blk.39.ffn_down_exps`.
+Even so, `ggml_quantize_chunk` per-expert imatrix already sat at the KLD optimum at `0.01203` mean
+KLD for `-175.37 MB`. On NVIDIA L4 at 4,096 context, `llama.cpp b13004` placed the 2.88 GB `Q1_0`
+PLE table in host RAM automatically with `96/96` identical outputs. Peak VRAM measured `10,601 MiB`
+at `70.4` decode tok/s full-GPU, `7,321 MiB` at `47.2` tok/s with 16 MoE layers on CPU, `5,559 MiB`
+at `37.1` tok/s with 24 MoE layers on CPU, and `12.6` tok/s CPU-only on 8 vCPUs. Full profiles and
+the project chronicle live in [qwen4/README.md](../../competition/qwen4/README.md) and
+[qwen4/hardware/README.md](../../competition/qwen4/hardware/README.md).
