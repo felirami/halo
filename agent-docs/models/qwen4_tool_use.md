@@ -117,9 +117,10 @@ rather than quantization.
 
 ## Zero-butterfly Layer 39 and Halo 1.3.1 Offline GRPO with WhiteCircle
 
-Two follow-up studies in the shared workspace (`halo-zb-rd2` and `halo-qwen4-grpo-wc`) tested Layer 39
-zero-router expert compression, closed-form PLE ridge compensation, and native Halo `v1.3.1` Offline
-GRPO with WhiteCircle policy rewards across 63 audited single-use H100 confirmation runs:
+Two follow-up studies in the shared workspace (`halo-zb-rd2` and `halo-qwen4-grpo-wc`) plus the
+all-40-layer `linear_attention` extension (`halo-qwen4-all40-opsd`) tested Layer 39 zero-router expert
+compression, closed-form PLE ridge compensation, and native Halo `v1.3.1` Offline GRPO with
+WhiteCircle policy rewards across 70 audited single-use H100 confirmation runs:
 
 ### Layer 39 per-expert imatrix and PLE ridge
 
@@ -156,6 +157,7 @@ and 0.798 on wrapped tool outputs) and blended 70/30 with verifiable rewards bef
 | `zb-iq4xs + light-j75-v1s60-25` | 13,640,673,824 | 10,901 MiB | 24 | 70, 39, 23 (×3) | 72, 39, 21 (×3) | 51 | 192 | 68/80 | 40/40, 36/40 |
 | `rd2-l39-iq2xs-s + light-j75-v1s60-25` | 13,560,982,048 | 10,825 MiB | 23 | 71, 39, 22 (×3) | 71, 39, 21 (×3) | 51 | 193 | 67/80 | 40/40, 36/40 |
 | `zb-iq4xs + v3soup-j75-l25s80-25` | 13,640,673,824 | 10,903 MiB | 22 | 67, 39, 22 (×3) | 68, 38, 24 (×3) | 53 | 190 | 67/80 | 40/40, 36/40 |
+| `zb-iq4xs + all40-ortho-j85v15-lin60` | 13,646,576,128 | 10,907 MiB | 22 | 71, 39, 23 (×3) | 68, 39, 23 (×3) | 49 | 186 | 64/80 | 39/40, 37/40 |
 
 Interpolating 75% `joint +96` with 25% `grpo-v1-wc-kl004-step60` (`light-j75-v1s60-25`) on
 `nonexp-zb-imatrix-iq4xs` restored 24/24 copying, reached 133/168 dev tools, 8/10 on seed 707, 192/240
@@ -187,6 +189,15 @@ Even so, `ggml_quantize_chunk` per-expert imatrix already sat at the KLD optimum
 KLD for `-175.37 MB`. On NVIDIA L4 at 4,096 context, `llama.cpp b13004` placed the 2.88 GB `Q1_0`
 PLE table in host RAM automatically with `96/96` identical outputs. Peak VRAM measured `10,601 MiB`
 at `70.4` decode tok/s full-GPU, `7,321 MiB` at `47.2` tok/s with 16 MoE layers on CPU, `5,559 MiB`
-at `37.1` tok/s with 24 MoE layers on CPU, and `12.6` tok/s CPU-only on 8 vCPUs. Full profiles and
-the project chronicle live in [qwen4/README.md](../../competition/qwen4/README.md) and
-[qwen4/hardware/README.md](../../competition/qwen4/hardware/README.md).
+at `37.1` tok/s with 24 MoE layers on CPU, and `12.6` tok/s CPU-only on 8 vCPUs. Full profiles and the project chronicle live in [qwen4/README.md](../../competition/qwen4/README.md)
+and [qwen4/hardware/README.md](../../competition/qwen4/hardware/README.md).
+
+In `halo-qwen4-all40-opsd`, we extended orthogonal OPSD LoRA to all 30 `linear_attention` layers via
+`linear_attn.out_proj`, which exports cleanly to `blk.{L}.ssm_out.weight` in `llama.cpp b13004`.
+Unioning those 60 tensors with 80 `indexed_attention` tensors (`85% joint +96 + 15% v1-kl004-s60`)
+yielded a 140-tensor `12.79 MB` F16 adapter with zero SVD truncation at 13,646,576,128 bytes
+(`-89.78 MB`). Across seven fresh H100 confirmation runs, `all40-ortho-j85v15-lin60` became the first
+package to hold `39/40` original tools and `23/24` preferred transfer in both orders without a cache
+reset, scoring `71, 39, 23` cold (`707 = 8`) and `68, 39, 23` in longer sessions, with `133/168` dev
+tools (`9/24` practice), `186/240` MMLU, `64/80` arithmetic, `37/40` blind facts, and `49/320` PopQA
+(`63/320` contains).
