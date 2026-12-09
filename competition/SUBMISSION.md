@@ -9,7 +9,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: `Qwen/Qwen4-35B-A3B`
 - Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
 - Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
+- Best-use tracks: `modal`, `white-circle`
 - Team lead: <!-- @github-handle -->
 - Branch of the public fork that holds the final code: <!-- for example work -->
 
@@ -37,6 +37,12 @@ count, model, sequence length, batch size, seed, repeats. Then one line per meas
 ## Limits
 
 <!-- Where it does not help, what it costs, what you did not test. -->
+
+## Platforms used
+
+Modal ran Qwen4 tool-use LoRA SFT and Halo v1.3.1 Offline GRPO stages on B200 workers with pinned Halo images. A persistent Modal Volume shared checkpoints across training, CPU export of the GGUF adapters, and paired single-use llama.cpp evaluations on H100 workers with a 4,096-token context. [Training launcher](qwen4/modal_lora.py) · [Export and evaluation launcher](qwen4/modal_lora_eval.py)
+
+WhiteCircle scored tool-use discipline on quantized-model rollouts and contrastive drills via Halo v1.3.1 `create_whitecircle_policies.py` and `score_offline_grpo.py` using a `view: full` 5-item checklist policy blended 70/30 with deterministic verifiable rewards across 362 disjoint groups (2,176 completions).
 
 ## Acknowledgment
 

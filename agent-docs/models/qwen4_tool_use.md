@@ -73,6 +73,90 @@ Layer 16 alone would save 24 MiB if alignment stays the same.
 
 On the same 320 open facts, joint +96 scored 57, the continuation 53 and the smaller package 50.
 Their forced-choice scores were 186, 189 and 190 out of 240. At least half the 80 direct arithmetic
-answers per model reached the 24-token cap. These short-answer checks leave general reasoning quality
-unresolved. The benchmark and transfer panels have already informed research decisions. Fresh,
-separately authored questions are needed for a claim about generalization.
+answers per model reached the 24-token cap. Raising `max_tokens` to 256 lifts joint +96 from 2/80
+strict exact, or 5/80 normalized, to 64/80 on the same 80 arithmetic items. On fresh 40-item blind
+sets that do not overlap the 640-item panel, joint +96 scores 40/40 on arithmetic and 37/40 on facts.
+
+## Non-expert, PLE, and zero-butterfly compression
+
+The shared workspace study `halo-nonexp-rd1` audited all 761 non-expert tensors totaling 2,067,370,496
+bytes and the 16-head `Q1_0` PLE table totaling 2,880,064,512 bytes on `qwen4-neon13-nested.gguf`.
+With the pinned joint +96 and wording adapters fixed, six arms passed confirmation across 42 single-use
+H100 runs under the locked protocol.
+
+- **MoE routing butterfly floor.** Casting the 40 MoE router tensors (`ffn_gate_inp.weight`) from
+  `F32` back to their native upstream `BF16` weights introduces zero weight error yet incurs 0.022
+  mean KLD across four non-eval domains, because BF16 GEMM rounding flips borderline top-8/256 expert
+  choices across 40 layers. Any pre-Layer-40 perturbation crosses this floor and drops 7 to 14 exact
+  PopQA facts. `nonexp-safe` at 13,455,375,968 bytes scores 47/320 facts, 190/240 MMLU, and 69/80
+  arithmetic at 256 tokens. Pruning two PLE trigram heads in `ple2tri` at 13,376,336,288 bytes scores
+  70/90 cold challenges, 24/24 cold transfer, 24/24 copying, 188/240 MMLU, 67/80 arithmetic, and
+  46/320 facts. Combining both at 13,095,355,488 bytes saves 641.0 MB and 270 MiB VRAM, with 43/320
+  facts and 186/240 MMLU.
+- **Zero-butterfly post-Layer-40 imatrix frontier.** Compressing only post-Layer-40 weights
+  (`output.weight` and `output_hc_{down,up}`) plus sparse `indexer.{q,k}_proj` avoids the MoE routing
+  cascade. Direct `cb_eval` activation capture on `result_norm` over 11,284 general-domain tokens
+  measured a 481.9× channel outlier ratio, from 1.66 min to 3.50 median and 799.0 max. Passing that
+  imatrix to `ggml_quantize_chunk` while keeping `output_hc_{down,up}` and `indexer` at `Q8_0` yields
+  two confirmed sub-13.66 GB packages on Modal volume `halo-qwen4-experiments`:
+
+| Package | Combined bytes | Ready VRAM | Copy /24 | Cold `[chal/90, orig/40, tr/24]` | Longer `[chal/90, orig/40, tr/24]` | Facts /320 | MMLU /240 | Arith `@256` | Blind `@256` |
+|---|---:|---:|---:|---|---|---:|---:|---:|---|
+| Control (`joint +96`) | 13,736,356,768 | 10,993 MiB | 21 | 69, 39, 23 (×3) | 71, 39, 20 (×3) | 57 | 186 | 64/80 | 40/40, 37/40 |
+| `nonexp-zb-imatrix-iq4xs` | 13,640,674,208 | 10,901 MiB | 21 | 70, 39, 23 (×3) | 72, 39, 21 (×3) | 55 | 186 | 65/80 | 40/40, 37/40 |
+| `nonexp-zb-imatrix-q4k` | 13,656,566,688 | 10,917 MiB | 21 | 70, 39, 22 (×3) | 72, 39, 21 (×3) | 56 | 186 | 65/80 | 40/40, 37/40 |
+| `nonexp-zero-butterfly` (no imatrix) | 13,655,550,880 | 10,915 MiB | 21 | 67, 38, 23 (×3) | 70, 39, 20 (×3) | 57 | 186 | 60/80 | 40/40, 37/40 |
+
+`nonexp-zb-imatrix-iq4xs` lives at `halo-nonexp-rd1/v1/models/qwen4-nonexp-zb-imatrix-iq4xs-v1.gguf`
+with SHA-256 `0721dcee593218dc93bee6eeb9c07b70dae9ef1fcdc8a6327d99868bf66b5ad7`. It saves 95.68 MB on
+disk and 92 MiB of ready GPU VRAM. It beats control on cold challenges, longer-session challenges,
+longer-session transfer, and 256-token arithmetic. It matches MMLU on 240/240 questions and blind
+tests on 80/80 questions, with 318/320 exact PopQA matches and 319/320 contains-matches (paired 95%
+CI -1.49 to +0.24 pp). Copying at 21/24 and longer-session transfer at 21/24 stem from the adapter
+rather than quantization.
+
+## Zero-butterfly Layer 39 and Halo 1.3.1 Offline GRPO with WhiteCircle
+
+Two follow-up studies in the shared workspace (`halo-zb-rd2` and `halo-qwen4-grpo-wc`) tested Layer 39
+zero-router expert compression, closed-form PLE ridge compensation, and native Halo `v1.3.1` Offline
+GRPO with WhiteCircle policy rewards across 56 audited single-use H100 confirmation runs:
+
+### Layer 39 per-expert imatrix and PLE ridge
+
+Direct `cb_eval` capture over 11,284 tokens measured a 91.22× channel outlier ratio on Layer 39
+`ffn_{gate,up}_exps.weight` and 58.66× on Layer 38. Layer 39 sits after all 40 routers, whereas Layer
+38 feeds one downstream router; for the same 62.91 MB saved, Layer 39 incurred 3.5× lower encyclopedic
+ΔlnPPL (+0.00424 vs +0.01439). With `joint +96`, `rd2-zb-iq4xs-l39-iq2s` at 13,577,759,648 bytes
+(-158.60 MB, 10,841 MiB ready VRAM) held 186/240 MMLU, 65/80 arithmetic at 256 tokens, 40/40 and 37/40
+blind tests, 65/320 PopQA contains-matches (53/320 exact), and 72/90, 39/40, 21/24 longer-session
+scores, while cold original tools dipped one point to 38/40.
+
+Closed-form ridge regression on `blk.1.ple_{key,value}.weight` recovered 39.4% of value-projection MSE
+when dropping two trigram heads in `rd2-zb-iq4xs-l39-ple2ridge` at 13,200,967,360 bytes (-535.39 MB).
+It lifted MMLU to 190/240 and arithmetic to 68/80, while PopQA fell to 49/320 and blind arithmetic to
+38/40.
+
+### Halo 1.3.1 Offline GRPO with WhiteCircle
+
+Using the pinned `blackwell-1.3.1` image on B200 workers, we generated 202 quantized-rollout
+contrastive groups (1,296 completions) plus 160 surgical tool-discipline groups (880 completions) on
+strictly disjoint `gwc_*` and `gwc2_*` schemas with zero overlap across all 332 eval and dev tasks.
+All 362 groups (2,176 completions) were scored with WhiteCircle `view: full` checklist policies and
+blended 70/30 with verifiable rewards before warm-starting `r=16, alpha=32` attention LoRA training
+from `joint +96`:
+
+| Configuration | Combined bytes | Ready VRAM | Copy /24 | Cold `[chal/90, orig/40, tr/24]` | Longer `[chal/90, orig/40, tr/24]` | Facts /320 | MMLU /240 | Arith `@256` | Blind `@256` |
+|---|---:|---:|---:|---|---|---:|---:|---:|---|
+| `zb-iq4xs + grpo-v1-wc-kl004-s60` | 13,640,674,304 | 10,901 MiB | 23 | 68, 39, 21 (×3) | 70, 39, 22 (×3) | 54 | 189 | 63/80 | 40/40, 37/40 |
+| `zb-iq4xs + soup-j50-k60-50` | 13,640,673,824 | 10,901 MiB | 22 | 73, 39, 24 (×3) | 67, 38, 24 (×3) | 51 | 192 | 65/80 | 40/40, 37/40 |
+| `zb-iq4xs + grpo-v2-wc-kl0005-s80` | 13,640,674,304 | 10,901 MiB | 23 | 67, 39, 23 (×3) | 70, 39, 22 (×3) | 50 | 192 | 63/80 | 39/40, 37/40 |
+| `zb-iq4xs + light-j75-v1s60-25` | 13,640,673,824 | 10,901 MiB | 24 | 70, 39, 23 (×3) | 72, 39, 21 (×3) | 51 | 192 | 68/80 | 40/40, 36/40 |
+| `rd2-l39-iq2xs-s + light-j75-v1s60-25` | 13,560,982,048 | 10,825 MiB | 23 | 71, 39, 22 (×3) | 71, 39, 21 (×3) | 51 | 193 | 67/80 | 40/40, 36/40 |
+
+Interpolating 75% `joint +96` with 25% `grpo-v1-wc-kl004-step60` (`light-j75-v1s60-25`) on
+`nonexp-zb-imatrix-iq4xs` restored 24/24 copying, reached 133/168 dev tools, 8/10 on seed 707, 192/240
+MMLU, and 68/80 arithmetic at 256 tokens while keeping 70/90, 39/40, 23/24 cold and 72/90, 39/40, 21/24
+in longer sessions. Pairing the same adapter with `rd2-zb-iq4xs-l39-iq2xs-s` cut disk size by 175.37 MB
+and VRAM by 168 MiB while reaching 134/168 dev tools and 193/240 MMLU. Because these adapters still
+trade 4 to 6 exact PopQA facts against control (51/320 vs 57/320) and longer-session transfer sits at
+21/24 on the 24/24 copying arm, Step 48 remains the project default.
