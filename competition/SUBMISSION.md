@@ -42,7 +42,7 @@ count, model, sequence length, batch size, seed, repeats. Then one line per meas
 
 Modal ran Qwen4 tool-use LoRA SFT and Halo v1.3.1 Offline GRPO stages on B200 workers with pinned Halo images. A persistent Modal Volume shared checkpoints across training, CPU export of the GGUF adapters, and paired single-use llama.cpp evaluations on H100 workers with a 4,096-token context. [Training launcher](qwen4/modal_lora.py) · [Export and evaluation launcher](qwen4/modal_lora_eval.py)
 
-WhiteCircle scored tool-use discipline on quantized-model rollouts and contrastive drills via Halo v1.3.1 `create_whitecircle_policies.py` and `score_offline_grpo.py` using a `view: full` 5-item checklist policy blended 70/30 with deterministic verifiable rewards across 362 disjoint groups (2,176 completions).
+WhiteCircle scored tool-use and concise factual discipline on quantized-model rollouts and contrastive drills via Halo v1.3.1 `create_whitecircle_policies.py` and `score_offline_grpo.py` using `view: full` 5-item checklist policies blended 70/30 with deterministic verifiable rewards across 587 disjoint groups over three training rounds.
 
 ## Acknowledgment
 

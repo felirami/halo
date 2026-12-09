@@ -119,7 +119,7 @@ rather than quantization.
 
 Two follow-up studies in the shared workspace (`halo-zb-rd2` and `halo-qwen4-grpo-wc`) tested Layer 39
 zero-router expert compression, closed-form PLE ridge compensation, and native Halo `v1.3.1` Offline
-GRPO with WhiteCircle policy rewards across 56 audited single-use H100 confirmation runs:
+GRPO with WhiteCircle policy rewards across 63 audited single-use H100 confirmation runs:
 
 ### Layer 39 per-expert imatrix and PLE ridge
 
@@ -138,12 +138,15 @@ It lifted MMLU to 190/240 and arithmetic to 68/80, while PopQA fell to 49/320 an
 
 ### Halo 1.3.1 Offline GRPO with WhiteCircle
 
-Using the pinned `blackwell-1.3.1` image on B200 workers, we generated 202 quantized-rollout
-contrastive groups (1,296 completions) plus 160 surgical tool-discipline groups (880 completions) on
-strictly disjoint `gwc_*` and `gwc2_*` schemas with zero overlap across all 332 eval and dev tasks.
-All 362 groups (2,176 completions) were scored with WhiteCircle `view: full` checklist policies and
-blended 70/30 with verifiable rewards before warm-starting `r=16, alpha=32` attention LoRA training
-from `joint +96`:
+Using the pinned `blackwell-1.3.1` image on B200 workers, we generated three rounds of strictly
+disjoint contrastive data: 202 Round 1 quantized-rollout groups (1,296 completions), 160 Round 2
+tool-discipline groups (880 completions), and 225 Round 3 factual-retention and long-session
+anti-wrapper groups (160 disjoint short-answer facts plus 65 `gwc3_*` groups sampled on
+`nonexp-zb-imatrix-iq4xs + light-j75-v1s60-25`, with zero overlap across all 332 eval/dev tool tasks
+and 586 eval/dev/blind fact entities). All 587 unique groups were scored with WhiteCircle `view: full`
+checklist policies (Round 3 mean WhiteCircle score 1.000 on exact replies vs 0.820 on non-exact facts
+and 0.798 on wrapped tool outputs) and blended 70/30 with verifiable rewards before training
+`r=16, alpha=32` attention LoRAs:
 
 | Configuration | Combined bytes | Ready VRAM | Copy /24 | Cold `[chal/90, orig/40, tr/24]` | Longer `[chal/90, orig/40, tr/24]` | Facts /320 | MMLU /240 | Arith `@256` | Blind `@256` |
 |---|---:|---:|---:|---|---|---:|---:|---:|---|
@@ -152,11 +155,15 @@ from `joint +96`:
 | `zb-iq4xs + grpo-v2-wc-kl0005-s80` | 13,640,674,304 | 10,901 MiB | 23 | 67, 39, 23 (×3) | 70, 39, 22 (×3) | 50 | 192 | 63/80 | 39/40, 37/40 |
 | `zb-iq4xs + light-j75-v1s60-25` | 13,640,673,824 | 10,901 MiB | 24 | 70, 39, 23 (×3) | 72, 39, 21 (×3) | 51 | 192 | 68/80 | 40/40, 36/40 |
 | `rd2-l39-iq2xs-s + light-j75-v1s60-25` | 13,560,982,048 | 10,825 MiB | 23 | 71, 39, 22 (×3) | 71, 39, 21 (×3) | 51 | 193 | 67/80 | 40/40, 36/40 |
+| `zb-iq4xs + v3soup-j75-l25s80-25` | 13,640,673,824 | 10,903 MiB | 22 | 67, 39, 22 (×3) | 68, 38, 24 (×3) | 53 | 190 | 67/80 | 40/40, 36/40 |
 
 Interpolating 75% `joint +96` with 25% `grpo-v1-wc-kl004-step60` (`light-j75-v1s60-25`) on
 `nonexp-zb-imatrix-iq4xs` restored 24/24 copying, reached 133/168 dev tools, 8/10 on seed 707, 192/240
 MMLU, and 68/80 arithmetic at 256 tokens while keeping 70/90, 39/40, 23/24 cold and 72/90, 39/40, 21/24
 in longer sessions. Pairing the same adapter with `rd2-zb-iq4xs-l39-iq2xs-s` cut disk size by 175.37 MB
-and VRAM by 168 MiB while reaching 134/168 dev tools and 193/240 MMLU. Because these adapters still
-trade 4 to 6 exact PopQA facts against control (51/320 vs 57/320) and longer-session transfer sits at
-21/24 on the 24/24 copying arm, Step 48 remains the project default.
+and VRAM by 168 MiB while reaching 134/168 dev tools and 193/240 MMLU. Adding Round 3 factual retention
+and long-session anti-wrapper rollouts in `v3soup-j75-l25s80-25` recovered PopQA contains-matches to
+65/320 (53/320 exact), reached 134/168 dev tools, and lifted longer-session transfer to 24/24 across
+all three repeats, while trading cold challenges to 67/90 and copying to 22/24. Because no single
+adapter yet meets all tool, transfer, copying, and strict PopQA gates simultaneously, Step 48 remains
+the project default.
