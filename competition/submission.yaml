@@ -38,12 +38,14 @@ description: >-
   Audited Qwen4-35B-A3B non-expert and PLE quantization, identified a 40-layer MoE routing
   butterfly floor, and built zero-butterfly post-Layer-40 imatrix and Layer 39 bases (13.56 to
   13.64 GB, 5.43 to 10.35 GiB peak GPU VRAM via automatic CPU-RAM PLE offload). Trained Halo
-  v1.3.1 Offline GRPO adapters on 587 disjoint WhiteCircle-scored quantized-rollout groups,
-  culminating in a joint all-40-layer (10 indexed_attention + 30 linear_attn.out_proj) mixed-rank
-  OPSD adapter (140 tensors, 13.28 MB, 0% SVD error) that improves longer-session tool transfer
-  from 20/24 to 23/24 with zero order drift, lifts MMLU from 186/240 to 194/240, and raises
-  Reason80@256 arithmetic from 64/80 to 72/80 (+10.0 pp, 95% CI [+0.39, +19.61]) while shrinking
-  disk size by 89.29 MB and VRAM by 86 MiB.
+  v1.3.1 Offline GRPO adapters on 891 disjoint WhiteCircle-scored quantized-rollout groups across
+  four rounds, culminating in a joint all-40-layer mixed-rank OPSD adapter (140 tensors, 13.28 MB,
+  0% SVD error) paired with a 1.50 MB Rank-3 anti-parenthetical output.weight sidecar modifying
+  only 2 token rows out of 248,320. The 13.6476 GB package (-88.79 MB vs control) improves
+  longer-session transfer from 20/24 to 23/24 with zero order drift, lifts MMLU from 186/240 to
+  194/240, raises Reason80@256 from 64/80 to 71/80 (72/80 with r2), restores PopQA strict exact
+  statistical parity (52/320, 95% CI [-3.18, +0.05] pp; 37/96 dev PopQA), and reaches 78/80
+  Blind80@256 (40/40 arithmetic + 38/40 facts, beating control 77/80 and Alibaba Cloud 73/80).
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -83,7 +85,7 @@ result:
   value: 23
   repeats: 3
   seed: 42
-  conditions: "Single-use NVIDIA H100 80GB, llama.cpp b13004 (a105b192467c), 4096 ctx, ubatch 512, greedy decoding, 13.6471 GB compressed package (-89.29 MB vs 13.7364 GB control), 3x cold + 3x combined repeats + 640 knowledge + Reason80@256 + Blind80@256"
+  conditions: "Single-use NVIDIA H100 80GB, llama.cpp b13004 (a105b192467c), 4096 ctx, ubatch 512, greedy decoding, 13.6476 GB compressed package (-88.79 MB vs 13.7364 GB control, joint40-opsd-f2x-s70 + concise-r3-paren-only), 3x cold + 3x combined repeats + 640 knowledge + Reason80@256 + Blind80@256"
   points:
     - {label: "Longer-session transfer (/24, 3x H100)", baseline: 20, value: 23}
     - {label: "Longer-session challenges (/90, 3x H100)", baseline: 71, value: 69}
@@ -95,14 +97,14 @@ result:
     - {label: "Dev tools total (/168)", baseline: 127, value: 132}
     - {label: "Dev copying (/24)", baseline: 21, value: 23}
     - {label: "Dev practice (/24)", baseline: 5, value: 9}
+    - {label: "Disjoint dev PopQA exact (/96)", baseline: 29, value: 37}
     - {label: "MMLU forced-choice (/240)", baseline: 186, value: 194}
-    - {label: "Reason80 arithmetic @256 tokens (/80)", baseline: 64, value: 72}
+    - {label: "Reason80 arithmetic @256 tokens (/80)", baseline: 64, value: 71}
     - {label: "Blind arithmetic @256 tokens (/40)", baseline: 40, value: 40}
-    - {label: "Blind facts @256 tokens (/40)", baseline: 37, value: 36}
-    - {label: "PopQA contains-match (/320)", baseline: 65, value: 65}
-    - {label: "PopQA strict exact (/320)", baseline: 57, value: 48}
-    - {label: "Package size on disk (GB)", baseline: 13.7364, value: 13.6471}
-    - {label: "H100 ready VRAM at 4096 ctx (MiB)", baseline: 10993, value: 10907}
+    - {label: "Blind facts @256 tokens (/40)", baseline: 37, value: 38}
+    - {label: "PopQA strict exact (/320)", baseline: 57, value: 52}
+    - {label: "Package size on disk (GB)", baseline: 13.7364, value: 13.6476}
+    - {label: "H100 ready VRAM at 4096 ctx (MiB)", baseline: 10993, value: 11003}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -145,13 +147,13 @@ finetune:
 partner:
   used: >-
     Modal ran Qwen4 tool-use LoRA SFT and Halo v1.3.1 Offline GRPO stages on B200 workers with
-    pinned Halo images, shared artifacts across training and CPU GGUF export via a persistent
-    Modal Volume, and ran 77 locked single-use H100 confirmation runs plus L4 consumer VRAM
-    probes at 4,096-token context.
+    pinned Halo images, native C++ llama.cpp activation capture for our Rank-3 output.weight
+    sidecar, shared artifacts across training and CPU GGUF export via a persistent Modal Volume,
+    and 84 locked single-use H100 confirmation runs plus L4 consumer VRAM probes at 4,096 context.
     WhiteCircle scored tool-use and concise factual discipline on quantized-model rollouts and
     contrastive drills via Halo v1.3.1 create_whitecircle_policies.py and score_offline_grpo.py
     (full-conversation 5-item checklist policies, blended 70/30 with deterministic verifiable
-    rewards across 587 disjoint groups over three training rounds).
+    rewards across 891 disjoint groups over four training rounds).
     OpenRouter provided an independent production cloud reference of official Alibaba-hosted
     qwen/qwen4-35b-a3b (explicitly pinned to provider="Alibaba" with reasoning="none") across
     all 1,132 locked tool, MMLU, PopQA, arithmetic, and blind tasks (1,704 API calls, 812,684

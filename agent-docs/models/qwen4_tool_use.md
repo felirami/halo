@@ -159,6 +159,7 @@ and 0.798 on wrapped tool outputs) and blended 70/30 with verifiable rewards bef
 | `zb-iq4xs + v3soup-j75-l25s80-25` | 13,640,673,824 | 10,903 MiB | 22 | 67, 39, 22 (×3) | 68, 38, 24 (×3) | 53 | 190 | 67/80 | 40/40, 36/40 |
 | `zb-iq4xs + all40-ortho-j85v15-lin60` | 13,646,576,128 | 10,907 MiB | 22 | 71, 39, 23 (×3) | 68, 39, 23 (×3) | 49 | 186 | 64/80 | 39/40, 37/40 |
 | `zb-iq4xs + joint40-opsd-f2x-s70` | 13,647,067,552 | 10,907 MiB | 23 | 69, 39, 23 (×3) | 69, 39, 23 (×3) | 48 | 194 | 72/80 | 40/40, 36/40 |
+| `zb-iq4xs + j40-opsd-s70 + concise-r3` | 13,647,568,288 | 11,003 MiB | 23 | 69, 39, 23 (×3) | 69, 39, 23 (×3) | 52 | 194 | 71/80 | 40/40, 38/40 |
 
 Interpolating 75% `joint +96` with 25% `grpo-v1-wc-kl004-step60` (`light-j75-v1s60-25`) on
 `nonexp-zb-imatrix-iq4xs` restored 24/24 copying, reached 133/168 dev tools, 8/10 on seed 707, 192/240
@@ -219,6 +220,26 @@ A follow-up five-way polish sweep confirmed `joint40-opsd-f2x-s70` sits at its l
 Raising the wording adapter scale to 1.75 or 2.0 left dev facts invariant at `28/96` exact and
 `39/96` contains. Transplanting `light-j75-v1s60-25` onto `joint40-s70` linear-attention layers
 dropped dev tools to `125/168` and copying to `20/24`, confirming cross-layer co-adaptation.
+
+In `halo-qwen4-round7-onpolicy`, we sampled 304 disjoint on-policy groups directly from
+`zb-iq4xs + joint40-opsd-f2x-s70`. That set included 192 `fact4_*` prompts capturing 40/192 greedy
+wraps and 31 parentheticals, plus 112 `gwc4_*` 1-step and 2-step messy-copy groups scored by
+WhiteCircle at 1.000 exact versus 0.756 non-exact. Conservative attention-only GRPO at
+`kl_beta=0.06` and `lr=1.5e-6` fixed `copy-dev-wallpaper-02-0`, shifted a 2-step stop threshold
+onto `copy-dev-wallpaper-01-1`, and kept `dev_facts` at `27` to `29/96`.
+
+We then captured 582 native quantized `llama.cpp b13004` hidden states on `joint40-opsd-f2x-s70`
+with head reconstruction `rms=0.0365` and `rel=0.50%`. A closed-form 2,048-parameter Rank-3 ridge
+direction on `output.weight` (`concise-r3-paren-only.f16.gguf`, `1,502,624` bytes, `+500 KB`)
+modifies only `(` and `Ġ(` out of 248,320 tokens while guarding messy-copy JSON tool args and math
+parentheses. It flipped 7/8 held-out wrapped facts with a `+7.51` median logit shift versus
+`+0.15` on tool-arg parentheses. On dev screening, `dev_facts` jumped from `28/96` to `37/96` with
+`0/168` tool status diffs. Across seven fresh H100 confirmation runs at `13,647,568,288` bytes and
+`11,003 MiB` VRAM, completing 84 audited single-use H100 runs across 12 locked arms,
+`zb-iq4xs + j40-opsd-s70 + concise-r3` preserved zero-drift `69, 39, 23` in both orders, `9/10`
+seed `707`, `194/240` MMLU, and `71/80` arithmetic at 256 tokens. Strict exact PopQA rose to
+`52/320` with paired 95% CI `-3.18` to `+0.05` pp, and blind facts rose to `38/40` for `78/80`
+combined Blind80@256.
 
 Head-to-head benchmarks in `halo-qwen4-next/ORIGINAL_BENCHMARK.md` tested our `13.65 GB` package
 against original `Qwen/Qwen4-35B-A3B` baselines. Original `112.81 GB` BF16 in `llama.cpp` used
