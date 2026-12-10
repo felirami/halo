@@ -27,7 +27,11 @@ Use [launch_qwen4.py](launch_qwen4.py) with `--dry-run` to inspect or run any pr
 
 ### macOS on Apple Silicon
 
-Macs with 24 GB or more of unified memory can run `nonexp-zb-imatrix-iq4xs` fully resident on Metal with `--gpu-layers all --flash-attn on` and no swap at 4,096 context. Macs with 16 GB of unified memory should use `rd2-zb-iq4xs-l39-iq2xs-s` at 13.56 GB with default `--mmap`, Flash Attention, and `q8_0` KV cache so the sparse 2.88 GB PLE table pages from NVMe under pressure. Formal Mac peak unified memory and swap claims still require direct measurement on Apple Silicon using `vm_stat` and Metal residency counters.
+Direct local measurement on an **18 GB Apple M3 Pro MacBook Pro** (12-core CPU, 18-core Metal GPU, macOS `recommendedMaxWorkingSetSize` 14,302 MiB, pinned `llama.cpp b13004` compiled natively with `-DGGML_METAL=ON`) verified our `13.6476 GB` flagship (`nonexp-zb-imatrix-iq4xs` + `joint40-opsd-f2x-s70` + `concise-r3-paren-only`) at 4,096 context with F16 KV cache:
+
+- **Load & buffers:** Loaded 42/42 GPU layers in `6.08 s`, allocating `10,305 MiB` (`10.06 GiB`) of Metal GPU buffers (`9,971 MiB` model + `14.1 MiB` LoRAs + `163 MiB` KV/recurrent state + `156 MiB` compute) plus `3,019 MiB` CPU-mapped PLE.
+- **Measured Metal throughput:** `419.6 tok/s` (`pp512`), `460.9 tok/s` (`pp1024`), `35.70 tok/s` (`tg128`) in `llama-bench`, and `34.50 tok/s` steady-state 200-token decode in `llama-server` with both LoRAs active. (`Q8_0` KV cache measured `408.5` / `445.4` prefill and `35.13` decode tok/s.)
+- **H100 parity & `vm_stat` residency:** Across all 96 disjoint `dev_facts`, M3 Pro Metal matched H100 CUDA on `96/96` grades and `37/37` exact correct strings, and passed verbatim JSON tool-calling checks. On 18 GB unified memory, wired RAM rose to `13.49 GiB` with `+4.05 GiB` macOS swap growth (moving idle background and cold PLE pages out without stalling decode). Macs with 24 GB or more unified memory keep the full package resident without swap, while 16 GB Macs should use `rd2-zb-iq4xs-l39-iq2xs-s` (`13.56 GB`) with `--mmap` and `q8_0` KV cache.
 
 ### iOS and iPadOS
 

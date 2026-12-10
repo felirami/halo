@@ -103,7 +103,8 @@ Direct tests on NVIDIA L4 in `halo-qwen4-next` showed that `llama.cpp b13004` al
 
 | Deployment tier | Peak VRAM at 4,096 ctx | Prefill tok/s | Decode tok/s | Profile |
 |---|---:|---:|---:|---|
-| 12 GB+ NVIDIA or 24 GB+ Mac | 10,601 MiB | 318.6 | 70.4 | `nvidia-12gb` / `macos-metal-24gb` |
+| 12 GB+ NVIDIA (L4) | 10,601 MiB | 318.6 | 70.4 | `nvidia-12gb` |
+| Apple M3 Pro (18 GB MacBook Pro) | 10,305 MiB Metal | 460.9 | 35.7 (`34.5` w/ LoRAs) | `macos-metal-24gb` (`96/96` H100 parity, `6.1s` load) |
 | 8 GB GPU with 16 MoE layers on CPU | 7,321 MiB | 159.8 | 47.2 | `nvidia-8gb` / `windows-vulkan-8gb` |
 | 6 GB GPU with 24 MoE layers on CPU | 5,559 MiB | 111.6 | 37.1 | `nvidia-6gb` |
 | CPU-only on 8 vCPU | Host RAM only | 51.5 | 12.6 | `cpu-only` |

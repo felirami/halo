@@ -43,7 +43,7 @@ Runs on 1 NVIDIA B200 GPU in 24 minutes using `felirami/qwen4-halo-whitecircle-g
 
 ## Limits
 
-Adding `concise-r3-paren-only` restored PopQA strict exact statistical parity (`52/320`, paired 95% CI `-3.18` to `+0.05` pp) and lifted blind facts to `38/40` and dev PopQA to `37/96`, while copying sits at `23/24` versus `24/24` on `light-j75-v1s60-25` and longer-session challenges are `69/90` versus `71/90`. Step 48 remains the conservative default, and 16 GB Apple Silicon memory residency still requires direct `vm_stat` confirmation.
+Adding `concise-r3-paren-only` restored PopQA strict exact parity at `52/320` with paired 95% CI `-3.18` to `+0.05` pp, lifted blind facts to `38/40`, and lifted dev PopQA to `37/96`. Copying sits at `23/24` versus `24/24` on `light-j75-v1s60-25`, and longer-session challenges are `69/90` versus `71/90`. On an 18 GB Apple M3 Pro MacBook Pro, the flagship loads in 6.1s using 10,305 MiB Metal plus 3,019 MiB CPU-mapped PLE at `460.9` prefill and `35.7` decode tok/s, or `34.5` tok/s with both LoRAs and `96/96` H100 grade parity, with `+4.05 GiB` macOS swap growth. Step 48 remains the conservative default.
 
 ## Platforms used
 
