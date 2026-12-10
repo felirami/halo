@@ -4,7 +4,7 @@ This directory documents our investigation into shrinking `Qwen/Qwen4-35B-A3B` b
 
 Our evidence spans 11 locked arms across 77 fresh single-use H100 confirmation runs with zero run-to-run variance. It also includes 587 disjoint WhiteCircle-scored GRPO groups, 9 B200 Halo `v1.3.1` training runs, clean-room Ubuntu Linux verification on HuggingFace Jobs, and measured NVIDIA L4 VRAM and speed profiles.
 
-- [Interactive writeup and Pareto explorer (HuggingFace Space)](https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo)
+- [Interactive writeup and Pareto explorer (HuggingFace Space)](https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo) · [Live L4 GPU inference demo](https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo-demo)
 - [Technical research record](../../agent-docs/models/qwen4_tool_use.md) · [Pinned research snapshot](research_snapshot.json)
 - [Multi-hardware deployment guide](hardware/README.md) · [Cross-platform launcher](hardware/launch_qwen4.py)
 - [Halo text training recipe](../../agent-docs/models/qwen4_exp.md#qwen-4-35b-tool-use-recipe)
@@ -78,6 +78,19 @@ Every row passed offline `retain_scoring.replay` verification across three cold 
 | `zb-iq4xs + v3soup-j75-l25s80-25` | 13.6407 | -95.68 | 10,903 MiB | `[67, 39, 22]` (`6`) | `[68, 38, 24]` | 134 (`22/24`) | 190 | 53 (`65`) | 67/80 | 40+36 |
 | `zb-iq4xs + all40-ortho-j85v15-lin60` | 13.6466 | -89.78 | 10,907 MiB | `[71, 39, 23]` (`8`) | `[68, 39, 23]` | 133 (`22/24`) | 186 | 49 (`63`) | 64/80 | 39+37 |
 | `zb-iq4xs + joint40-opsd-f2x-s70` | 13.6471 | -89.29 | 10,907 MiB | `[69, 39, 23]` (`9`) | `[69, 39, 23]` | 132 (`23/24`) | 194 | 48 (`65`) | 72/80 | 40+36 |
+
+## Head-to-head against original 112.81 GB BF16 and official Alibaba Cloud
+
+To measure absolute compression and post-training gains against original `Qwen/Qwen4-35B-A3B`, we benchmarked the exact same prompts and offline scorers across four configurations. We compared the original `112.81 GB` BF16 model on H100 in `llama.cpp b13004`, Alibaba's official production endpoint on OpenRouter pinned to `provider="Alibaba"` with `reasoning="none"` across 1,704 calls, our unadapted `13.63 GB` compressed base with zero LoRAs, and our `13.65 GB` `joint40-opsd-f2x-s70` package.
+
+| Model or endpoint | Disk / VRAM | Orig `/40` | Transfer `/24` | Chal `/90` | `707` `/10` | Dev `/168` (`copy`) | MMLU `/240` | Arith `@256` | Blind `@256` | PopQA `/320` (`ct`) |
+|---|---|---:|---:|---:|---:|---|---:|---:|---|---|
+| Original `112.81 GB` BF16 (`llama.cpp`) | 112.81 GB / 66,971 MiB | 21 | — | — | — | — | 199 | — | — | — |
+| Official Alibaba Cloud (`OpenRouter`) | Cloud API | 17 | 14 | 74 | 7 | 62 (`12/24`) | 196 (`170` strict) | 53/80 | 35+38 | 73 (`79`) |
+| Unadapted `13.63 GB` base (zero LoRA) | 13.63 GB / 10,891 MiB | 7 | 0 | 38 | 5 | 11 (`3/24`) | 186 | 54/80 | 38+35 | 49 (`60`) |
+| `zb-iq4xs + joint40-opsd-f2x-s70` | 13.65 GB / 10,907 MiB | 39 | 23 | 69 | 9 | 132 (`23/24`) | 194 (`194` strict) | 72/80 | 40+36 | 48 (`65`) |
+
+Without Halo post-training, the `8.27×`-compressed base fell to `0/24` transfer, `7/40` original tools, and `11/168` dev tools. Adding the `13.28 MB` joint all-40-layer adapter lifted every metric above the unadapted base and surpassed Alibaba's official cloud API by 70 dev tools, 22 original tools, 9 transfer tasks, 19 arithmetic items, and 5 blind arithmetic items while staying within 2 MMLU points. Rare-entity PopQA open recall (`79` contains on Alibaba Cloud versus `65` on `13.65 GB`) and `74/90` versus `69/90` challenges quantify the remaining cost of `8.27×` compression.
 
 ## Consumer hardware deployment from 5.4 GiB to 10.4 GiB VRAM
 

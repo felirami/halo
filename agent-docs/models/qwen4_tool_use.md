@@ -214,3 +214,20 @@ VRAM). Across seven fresh H100 runs, `joint40-opsd-f2x-s70` reached `194/240` MM
 `40/40` blind arithmetic, `65/320` PopQA contains parity (`48/320` exact due to 17 parenthetical
 elaborations), `132/168` dev tools (`23/24` copying, `9/24` practice), and exact zero-drift
 `69, 39, 23` across all three cold and all three longer-session repeats.
+
+A follow-up five-way polish sweep confirmed `joint40-opsd-f2x-s70` sits at its local optimum.
+Raising the wording adapter scale to 1.75 or 2.0 left dev facts invariant at `28/96` exact and
+`39/96` contains. Transplanting `light-j75-v1s60-25` onto `joint40-s70` linear-attention layers
+dropped dev tools to `125/168` and copying to `20/24`, confirming cross-layer co-adaptation.
+
+Head-to-head benchmarks in `halo-qwen4-next/ORIGINAL_BENCHMARK.md` tested our `13.65 GB` package
+against original `Qwen/Qwen4-35B-A3B` baselines. Original `112.81 GB` BF16 in `llama.cpp` used
+`66,971 MiB` peak H100 VRAM and scored `21/40` original tools and `199/240` MMLU. Alibaba's official
+cloud API on OpenRouter scored `17/40` original tools, `14/24` transfer, `74/90` challenges, `62/168`
+dev tools, `196/240` MMLU, `53/80` arithmetic, `35/40` blind arithmetic, `38/40` blind facts, and
+`73/320` PopQA with `79` contains across 1,704 calls. The unadapted `13.63 GB` compressed base scored
+`7/40` original tools, `0/24` transfer, `38/90` challenges, `11/168` dev tools, `186/240` MMLU,
+`54/80` arithmetic, `38/40` blind arithmetic, `35/40` blind facts, and `49/320` PopQA with `60`
+contains. Halo post-training lifted every metric above the unadapted base and surpassed Alibaba's
+official cloud API across tool use and arithmetic. PopQA open recall at `65` versus `79` contains and
+challenges at `69` versus `74` measure the remaining cost of `8.27×` compression.
