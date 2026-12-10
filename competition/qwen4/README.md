@@ -4,6 +4,7 @@ This directory documents our investigation into shrinking `Qwen/Qwen4-35B-A3B` b
 
 Our evidence spans 11 locked arms across 77 fresh single-use H100 confirmation runs with zero run-to-run variance. It also includes 587 disjoint WhiteCircle-scored GRPO groups, 9 B200 Halo `v1.3.1` training runs, clean-room Ubuntu Linux verification on HuggingFace Jobs, and measured NVIDIA L4 VRAM and speed profiles.
 
+- [Arca Computer, Inc. Technical Whitepaper (PDF)](Arca_Computer_Qwen4_35B_A3B_Whitepaper.pdf)
 - [Interactive writeup and Pareto explorer (HuggingFace Space)](https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo) · [Live L4 GPU inference demo](https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo-demo)
 - [Technical research record](../../agent-docs/models/qwen4_tool_use.md) · [Pinned research snapshot](research_snapshot.json)
 - [Multi-hardware deployment guide](hardware/README.md) · [Cross-platform launcher](hardware/launch_qwen4.py)

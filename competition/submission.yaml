@@ -28,7 +28,7 @@ track: "ft-hf"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: [modal, white-circle]
+partner_tracks: [modal, white-circle, openrouter]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
 title: "Zero-butterfly compression and joint all-40-layer OPSD Halo GRPO for Qwen4-35B-A3B"
@@ -146,11 +146,17 @@ partner:
   used: >-
     Modal ran Qwen4 tool-use LoRA SFT and Halo v1.3.1 Offline GRPO stages on B200 workers with
     pinned Halo images, shared artifacts across training and CPU GGUF export via a persistent
-    Modal Volume, and ran single-use H100 and L4 llama.cpp evaluations at 4,096-token context.
+    Modal Volume, and ran 77 locked single-use H100 confirmation runs plus L4 consumer VRAM
+    probes at 4,096-token context.
     WhiteCircle scored tool-use and concise factual discipline on quantized-model rollouts and
     contrastive drills via Halo v1.3.1 create_whitecircle_policies.py and score_offline_grpo.py
     (full-conversation 5-item checklist policies, blended 70/30 with deterministic verifiable
     rewards across 587 disjoint groups over three training rounds).
+    OpenRouter provided an independent production cloud reference of official Alibaba-hosted
+    qwen/qwen4-35b-a3b (explicitly pinned to provider="Alibaba" with reasoning="none") across
+    all 1,132 locked tool, MMLU, PopQA, arithmetic, and blind tasks (1,704 API calls, 812,684
+    prompt and 70,302 completion tokens, $0.0505 total spend), quantifying exact local gains and
+    remaining 8.27x compression trade-offs against the live cloud baseline.
   url: "https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo" # where to look at what you built, for example a demo
   video: ""
 
@@ -185,6 +191,7 @@ builds_on:
   - "https://github.com/ggml-org/llama.cpp"
 writeup: "https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo"
 artifacts:
+  - "competition/qwen4/Arca_Computer_Qwen4_35B_A3B_Whitepaper.pdf"
   - "competition/qwen4/README.md"
   - "competition/qwen4/hardware/README.md"
   - "competition/qwen4/research_snapshot.json"
