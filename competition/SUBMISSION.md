@@ -2,6 +2,8 @@
 
 **Track** `ft-hf` · **Model** `Qwen/Qwen4-35B-A3B` · **Public fork branch** [felirami/halo — work](https://github.com/felirami/halo/tree/work)
 
+[Model](https://huggingface.co/felirami/qwen4-halo-round7) · [Training and evaluation data](https://huggingface.co/datasets/felirami/qwen4-halo-round7-training) · [Writeup](https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo)
+
 ## What changed
 
 We trained on mistakes collected from quantized rollouts. Halo offline GRPO updated both attention types on Modal using a mix of deterministic and White Circle rewards. We combined the new and parent tool adapters, then fitted a wording correction to reduce unwanted elaboration. The three files total 13,647,568,288 bytes. OpenRouter served a separate comparison.
