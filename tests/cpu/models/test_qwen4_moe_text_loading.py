@@ -7,6 +7,7 @@ from transformers import AutoConfig, AutoModelForCausalLM
 
 from halo.models.upstream.qwen4_moe.registration import register_qwen4_moe_text
 
+
 def test_qwen4_moe_text_loads_composite_checkpoint(tmp_path):
     register_qwen4_moe_text()
     config = AutoConfig.for_model(

@@ -119,13 +119,12 @@ def public_file(meta, dest):
 
 
 def model_files(lock, arms, cache):
-    selected = {}
+    # Even the standalone BF16 arm uses A's template. BF16's embedded Jinja differs.
+    selected = {"A": lock["package"]["A"]}
     if "base" in arms:
         selected.update(lock["original"])
     if "trained" in arms:
         selected.update(lock["package"])
-    elif "compressed" in arms:
-        selected["A"] = lock["package"]["A"]
     paths = {}
     for key, item in selected.items():
         path = cache / item["file"]

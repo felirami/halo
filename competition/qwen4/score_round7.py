@@ -201,7 +201,7 @@ def main():
         server = runtime.server_binary(scratch)
         paths = runtime.model_files(lock, arms, args.cache)
         template = scratch / "template.jinja"
-        template.write_bytes(runtime.template_bytes(paths.get("A") or paths["ref1"], lock["template"]))
+        template.write_bytes(runtime.template_bytes(paths["A"], lock["template"]))
         evidence["stage_seconds"] = round(time.monotonic() - start, 3)
         for arm in arms:
             for seed in seeds:

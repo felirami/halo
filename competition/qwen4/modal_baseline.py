@@ -148,7 +148,9 @@ def evaluate_checkpoint(
                     loaded = json.load(response)
                 if len(loaded) != 1 or loaded[0]["path"] != str(adapter) or loaded[0]["scale"] != 1:
                     raise RuntimeError(f"llama-server did not activate the requested adapter at scale 1: {loaded!r}")
-            reports = {name: run(ENDPOINT, "qwen4", seed, min(limit, len(cases)), cases) for name, cases in suites.items()}
+            reports = {
+                name: run(ENDPOINT, "qwen4", seed, min(limit, len(cases)), cases) for name, cases in suites.items()
+            }
         except Exception:
             log_end = server_log.seek(0, SEEK_END)
             server_log.seek(max(0, log_end - 8_192))
