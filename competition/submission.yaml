@@ -158,7 +158,7 @@ finetune:
   eval_command: python -B competition/qwen4/score_round7.py --arm all
   eval_data: https://huggingface.co/datasets/felirami/qwen4-halo-round7-training/blob/main/eval/tasks.json
   # Supply the public X status linking the writeup at final submission.
-  post: ''
+  post: 'https://x.com/Felirami/status/2132345615946526829'
 
 # ------------------------------------------------------------------------------------------------------------
 # 6. Best-use tracks                                                               (anything in partner_tracks)

@@ -2,7 +2,7 @@
 
 **Track** `ft-hf` · **Model** `Qwen/Qwen4-35B-A3B` · **Public fork branch** [felirami/halo — work](https://github.com/felirami/halo/tree/work)
 
-[Model](https://huggingface.co/felirami/qwen4-halo-round7) · [Training and evaluation data](https://huggingface.co/datasets/felirami/qwen4-halo-round7-training) · [Writeup](https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo)
+[Model](https://huggingface.co/felirami/qwen4-halo-round7) · [Training and evaluation data](https://huggingface.co/datasets/felirami/qwen4-halo-round7-training) · [Writeup](https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo) · [X post](https://x.com/Felirami/status/2132345615946526829)
 
 ## What changed
 
