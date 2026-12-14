@@ -228,12 +228,12 @@ agents:
   model: GPT-6.2 Astra
 - name: Codex
   model: GPT-6.2 Sol
-notes: The headline measures the model. The optional read-only client is a separate application study. The same
-  hash-checked evaluation archive runs from either checkout. The paired job invoked it once per arm with --arm
-  and --out. Time includes the public BF16 download and local candidate staging. The pre-release model files, evaluation
-  fixture and runner were available in cache. Public cold download time will vary. Training used one B200, a 587-group
-  mixture, 2,985 completions and seed 42. The portable wrapper supplies the three run-specific paths and calls
-  scripts/training/grpo/offline.py.
+notes: Against BF16, Round 7 gained 48 workflows and lost 15 on average. The optional read-only client is a separate
+  application study. The same hash-checked evaluation archive runs from either checkout. The paired job invoked
+  it once per arm with --arm and --out. Time includes the public BF16 download and local candidate staging. The
+  pre-release model files, evaluation fixture and runner were available in cache. Public cold download time will
+  vary. Training used one B200, a 587-group mixture, 2,985 completions and seed 42. The portable wrapper supplies
+  the three run-specific paths and calls scripts/training/grpo/offline.py.
 limitations: The compressed base averaged 143 correct tool sequences and Round 7 averaged 138. These synthetic
   workflows were reused during development. Greedy seeds test repeatability. The BF16 comparison includes quantization
   and adapters. Component effects require separate controls. Against the older joint +96 package, historical PopQA

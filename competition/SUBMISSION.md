@@ -10,7 +10,7 @@ We trained on mistakes collected from quantized rollouts. Halo offline GRPO upda
 
 Round 7 averaged **138/164** exact workflows, compared with **105/164** for the unadapted BF16 reference and **55/164** for our unadapted compressed model. A workflow needs the correct calls, arguments and exact final answer. We used one H100, llama.cpp b13004, one slot, 4,096 context, greedy decoding, reasoning off and seeds 42, 43 and 44. The [run log](qwen4/round7_scores.json) records every panel.
 
-The strict gain came from final-answer accuracy. Before checking the answer, the compressed model completed 143 correct tool sequences and Round 7 completed 138.
+Against BF16, Round 7 [gained 48 workflows and lost 15](qwen4/README.md#results-on-the-same-164-workflows). The compressed model completed 143 correct tool sequences and Round 7 completed 138. Round 7 returned the exact requested answer after every correct sequence.
 
 ## Reproduce
 

@@ -1,9 +1,20 @@
 # Qwen4 35B tool use and compression
 
-Joint +96 is the experimental reference for the `ft-hf` project as of December 8, 2026.
-Step 48 remains the default. Joint +96 lost three copying cases and missed the development criteria
+## December 13 submission candidate
+
+The selected package is [Round 7](../../competition/qwen4/round7.json), at 13,647,568,288 bytes with both adapters.
+On the same 164 synthetic workflows it completed 138 exactly, compared with 105 for the BF16 reference and
+55 for the compressed base without adapters. Each configuration repeated its results on all three seeds.
+The compressed base had 143 correct tool sequences and Round 7 had 138. Exact final answers accounted for
+the improvement. The two-slot client was excluded. See the [paired results](../../competition/qwen4/round7_scores.json)
+and [reproduction guide](../../competition/qwen4/README.md).
+
+## December 8 research baseline
+
+Joint +96 was the experimental reference for the `ft-hf` project as of December 8, 2026.
+Step 48 remained the default then. Joint +96 lost three copying cases and missed the development criteria
 for replacing step 48. The goal is to reduce the total size of
-`Qwen/Qwen4-35B-A3B` while preserving tool use, knowledge and reasoning. The current package occupies
+`Qwen/Qwen4-35B-A3B` while preserving tool use, knowledge and reasoning. The older joint +96 package occupies
 13,736,356,768 bytes on disk. Peak memory also depends on the runtime, context and hardware.
 
 The [research snapshot](../../competition/qwen4/research_snapshot.json) records the file paths on the
