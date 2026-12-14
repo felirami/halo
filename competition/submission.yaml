@@ -28,24 +28,20 @@ track: "ft-hf"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: [modal, white-circle, openrouter]
+partner_tracks:
+- modal
+- white-circle
+- openrouter
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "Zero-butterfly compression and joint all-40-layer OPSD Halo GRPO for Qwen4-35B-A3B"
+title: "Exact multi-step tool use in a 13.65 GB Qwen4-35B-A3B package"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: >-
-  Audited Qwen4-35B-A3B non-expert and PLE quantization, identified a 40-layer MoE routing
-  butterfly floor, and built zero-butterfly post-Layer-40 imatrix and Layer 39 bases (13.56 to
-  13.64 GB, 5.43 to 10.35 GiB peak GPU VRAM via automatic CPU-RAM PLE offload). Trained Halo
-  v1.3.1 Offline GRPO adapters on 891 disjoint WhiteCircle-scored quantized-rollout groups across
-  four rounds, culminating in a joint all-40-layer mixed-rank OPSD adapter (140 tensors, 13.28 MB,
-  0% SVD error) paired with a 1.50 MB Rank-3 anti-parenthetical output.weight sidecar modifying
-  only 2 token rows out of 248,320. The 13.6476 GB package (-88.79 MB vs control) improves
-  longer-session transfer from 20/24 to 23/24 with zero order drift, lifts MMLU from 186/240 to
-  194/240, raises Reason80@256 from 64/80 to 71/80 (72/80 with r2), restores PopQA strict exact
-  statistical parity (52/320, 95% CI [-3.18, +0.05] pp; 37/96 dev PopQA), and reaches 78/80
-  Blind80@256 (40/40 arithmetic + 38/40 facts, beating control 77/80 and Alibaba Cloud 73/80).
+description: On 164 synthetic workflows, the trained model averaged 138 exact completions versus 105 for unadapted
+  BF16 and 55 for our unadapted compressed model. We used Halo offline GRPO on failures from quantized rollouts,
+  combined both attention types into one mixed-rank adapter, and fitted a separate wording correction. The three
+  deployment files total 13,647,568,288 bytes. The score requires every tool call, its arguments and the final
+  answer to match.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -66,11 +62,13 @@ base_commit: "b9da225f323f6deb8153d9db6b7fc401abca8b73"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "python -u scripts/training/grpo/offline.py competition/qwen4/qwen4_joint40_opsd_grpo.yaml"
-  config: "competition/qwen4/qwen4_joint40_opsd_grpo.yaml"
+  command: python -B -c "from huggingface_hub import hf_hub_download as get; import hashlib,runpy,sys; p=get('felirami/qwen4-halo-round7-training','eval/score.pyz',repo_type='dataset',token=False);
+    hashlib.sha256(open(p,'rb').read()).hexdigest()=='ddd9f92447bdf859f07e71b518a5188caac125a76008649af8df2b76c8d31ab1'
+    or sys.exit('unexpected runner'); runpy.run_path(p,run_name='__main__')"
+  config: competition/qwen4/round7.json
   gpus: 1
-  hardware: "B200"
-  minutes: 24
+  hardware: H100
+  minutes: 62
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -80,65 +78,87 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: "Longer-session preferred tool transfer on compressed Qwen4-35B-A3B"
-  unit: "tasks / 24"
-  baseline: 20
-  value: 23
+  metric: Mean exact end-to-end tool workflows
+  unit: tasks / 164
+  baseline: 105
+  value: 138
   repeats: 3
   seed: 42
-  conditions: "Single-use NVIDIA H100 80GB, llama.cpp b13004 (a105b192467c), 4096 ctx, ubatch 512, greedy decoding, 13.6476 GB compressed package (-88.79 MB vs 13.7364 GB control, joint40-opsd-f2x-s70 + concise-r3-paren-only), 3x cold + 3x combined repeats + 640 knowledge + Reason80@256 + Blind80@256"
+  conditions: One H100 80GB on Halo hopper-1.3.1. Matched seeds 42, 43 and 44. One fresh llama.cpp b13004 server
+    per seed and arm, identical template, 4096 context, ubatch 512, one slot, reasoning off, greedy, 192 tokens
+    per call. Unsloth BF16 versus Round 7, with the unadapted compressed arm separately logged. Three repeats use
+    the same prompts. No two-slot client.
   points:
-    - {label: "Longer-session transfer (/24, 3x H100)", baseline: 20, value: 23}
-    - {label: "Longer-session challenges (/90, 3x H100)", baseline: 71, value: 69}
-    - {label: "Longer-session original tools (/40, 3x H100)", baseline: 39, value: 39}
-    - {label: "Cold transfer (/24, 3x H100)", baseline: 23, value: 23}
-    - {label: "Cold challenges (/90, 3x H100)", baseline: 69, value: 69}
-    - {label: "Cold original tools (/40, 3x H100)", baseline: 39, value: 39}
-    - {label: "Unseen challenge seed 707 (/10, 3x H100)", baseline: 7, value: 9}
-    - {label: "Dev tools total (/168)", baseline: 127, value: 132}
-    - {label: "Dev copying (/24)", baseline: 21, value: 23}
-    - {label: "Dev practice (/24)", baseline: 5, value: 9}
-    - {label: "Disjoint dev PopQA exact (/96)", baseline: 29, value: 37}
-    - {label: "MMLU forced-choice (/240)", baseline: 186, value: 194}
-    - {label: "Reason80 arithmetic @256 tokens (/80)", baseline: 64, value: 71}
-    - {label: "Blind arithmetic @256 tokens (/40)", baseline: 40, value: 40}
-    - {label: "Blind facts @256 tokens (/40)", baseline: 37, value: 38}
-    - {label: "PopQA strict exact (/320)", baseline: 57, value: 52}
-    - {label: "Package size on disk (GB)", baseline: 13.7364, value: 13.6476}
-    - {label: "H100 ready VRAM at 4096 ctx (MiB)", baseline: 10993, value: 11003}
+  - label: Original workflows / 40
+    baseline: 21
+    value: 39
+  - label: Pilot 707 / 10
+    baseline: 5
+    value: 9
+  - label: Challenge 101 / 30
+    baseline: 21
+    value: 22
+  - label: Challenge 202 / 30
+    baseline: 23
+    value: 21
+  - label: Challenge 303 / 30
+    baseline: 24
+    value: 23
+  - label: Transfer / 24
+    baseline: 11
+    value: 24
+  - label: Exact tool sequence / 164
+    baseline: 137
+    value: 138
+  - label: Whole workflows / 164
+    baseline: 105
+    value: 138
+  - label: Exact tool sequence / 164, compressed base to trained
+    baseline: 143
+    value: 138
+  - label: Whole workflows / 164, compressed base to trained
+    baseline: 55
+    value: 138
+  - label: Deployment bytes, BF16 to trained
+    baseline: 112810988000
+    value: 13647568288
+  # Every point you measured, slowdowns included, and every point your category requires. A submission that
+  # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
+  # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
+  # and 128k.
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
 # ------------------------------------------------------------------------------------------------------------
 optimization:
+  category: ''
+  dataset: ''
+  subset: ''
+  dataset_reason: ''
+  post: ''
   # One of: data-processing | tokenization | sft-step-time | async-rl | weight-sync | other
   # A reference row gives it (README, "Measuring an optimization").
   # You are compared with submissions of the same category. Mistral Small 4 and Nemotron have no online RL in Halo
   # yet: for them async-rl means offline RL (offline GRPO) and weight-sync means weight loading only.
-  category: ""
   # We recommend FineWeb to test on. Name the dataset and subset you measured on, and if it is not FineWeb,
   # explain why in `dataset_reason`.
-  dataset: ""
-  subset: ""
-  dataset_reason: ""
-  post: ""          # Optional: address of your post on X (https://x.com/<you>/status/<number>) about your
-                    # optimization, with a link to your writeup. Recommended for your final submission.
 
 # ------------------------------------------------------------------------------------------------------------
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: "felirami/qwen4-35b-a3b-halo-gguf" # Private while working; make public for final submission.
-  recipe: "competition/qwen4/qwen4_joint40_opsd_grpo.yaml"
-  command: "python -u scripts/training/grpo/offline.py competition/qwen4/qwen4_joint40_opsd_grpo.yaml"
-  dataset: "felirami/qwen4-halo-whitecircle-grpo" # Private while working; make public for final submission.
-  dataset_code: "competition/qwen4/tool_data.py"
+  checkpoint: felirami/qwen4-halo-round7
+  recipe: competition/qwen4/qwen4_joint40_opsd_grpo.yaml
+  command: python -B competition/qwen4/train_round7.py
+  dataset: felirami/qwen4-halo-round7-training
+  dataset_code: competition/qwen4/prepare_round7.py
   generated_with:
-    - "Modal: Qwen/Qwen4-35B-A3B quantized GGUF rollouts"
-    - "WhiteCircle: Halo v1.3.1 view=full checklist policy scorer"
-  eval_command: "python3 competition/qwen4/modal_lora_eval.py"
-  eval_data: "competition/qwen4/tool_eval.py"
-  post: ""              # FOR YOUR FINAL SUBMISSION: add your X post URL linking our writeup Space
+  - 'Modal: Qwen/Qwen4-35B-A3B quantized derivatives, llama.cpp b13004'
+  - 'White Circle: full-conversation checklist scorer via Halo 1.3.1'
+  eval_command: python -B competition/qwen4/score_round7.py --arm all
+  eval_data: https://huggingface.co/datasets/felirami/qwen4-halo-round7-training/blob/main/eval/tasks.json
+  # Supply the public X status linking the writeup at final submission.
+  post: ''
 
 # ------------------------------------------------------------------------------------------------------------
 # 6. Best-use tracks                                                               (anything in partner_tracks)
@@ -146,22 +166,13 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: >-
-    Modal ran Qwen4 tool-use LoRA SFT and Halo v1.3.1 Offline GRPO stages on B200 workers with
-    pinned Halo images, native C++ llama.cpp activation capture for our Rank-3 output.weight
-    sidecar, shared artifacts across training and CPU GGUF export via a persistent Modal Volume,
-    and 84 locked single-use H100 confirmation runs plus L4 consumer VRAM probes at 4,096 context.
-    WhiteCircle scored tool-use and concise factual discipline on quantized-model rollouts and
-    contrastive drills via Halo v1.3.1 create_whitecircle_policies.py and score_offline_grpo.py
-    (full-conversation 5-item checklist policies, blended 70/30 with deterministic verifiable
-    rewards across 891 disjoint groups over four training rounds).
-    OpenRouter provided an independent production cloud reference of official Alibaba-hosted
-    qwen/qwen4-35b-a3b (explicitly pinned to provider="Alibaba" with reasoning="none") across
-    all 1,132 locked tool, MMLU, PopQA, arithmetic, and blind tasks (1,704 API calls, 812,684
-    prompt and 70,302 completion tokens, $0.0505 total spend), quantifying exact local gains and
-    remaining 8.27x compression trade-offs against the live cloud baseline.
-  url: "https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo" # where to look at what you built, for example a demo
-  video: ""
+  used: One Modal B200 ran the 587-group Halo 1.3.1 offline GRPO job from joint +96. One Modal H100 ran nine matched
+    evaluations. White Circle checklists scored 202 tool groups and 225 factual or long-session groups for the
+    main mixture. They contributed 30% of reward alongside 70% deterministic scores. OpenRouter served 1,704 requests
+    to the Alibaba-hosted qwen/qwen4-35b-a3b comparison, with 812,684 prompt and 70,302 completion tokens. The
+    public scorer uses no paid API.
+  url: https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo
+  video: ''
 
 # ------------------------------------------------------------------------------------------------------------
 # 7. Which submission is judged, and the rest                                                   (every track)
@@ -189,29 +200,45 @@ final_review: false
 #      for example trajectories.tar.gz.
 trajectories: []
 builds_on:
-  - "https://huggingface.co/Qwen/Qwen4-35B-A3B"
-  - "https://github.com/whitecircle/halo"
-  - "https://github.com/ggml-org/llama.cpp"
+- https://huggingface.co/Qwen/Qwen4-35B-A3B/tree/849378c8db0d4537b7c6731738147378729d8920
+- https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/tree/0742705378427bf2655f4cfbbfa4cc1a03d37a97
+- https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/85a51187d937d87d799be9a10fa30732ee31432c
+- https://github.com/whitecircle/halo/commit/b9da225f323f6deb8153d9db6b7fc401abca8b73
+- https://github.com/ggml-org/llama.cpp/commit/a105b192467c08611c1a00aec4f322bb947275ee
+- https://github.com/huggingface/transformers/tree/v5.26.0
+- https://huggingface.co/datasets/cais/mmlu/tree/c30699e8356da336a370243923dbaf21066bb9fe
+- https://huggingface.co/datasets/akariasai/PopQA/tree/098765c79ea10a2cb19c828324e33281b8336ec0
+- https://openrouter.ai/qwen/qwen4-35b-a3b
+# Public Space or Lovable writeup. Keep it accessible without sign-in through the results.
+# Include the method, results, reproduction, reuse, team lead and Platforms used.
 writeup: "https://huggingface.co/spaces/felirami/qwen4-35b-a3b-halo"
 artifacts:
-  - "competition/qwen4/Arca_Computer_Qwen4_35B_A3B_Whitepaper.pdf"
-  - "competition/qwen4/README.md"
-  - "competition/qwen4/hardware/README.md"
-  - "competition/qwen4/research_snapshot.json"
-  - "agent-docs/models/qwen4_tool_use.md"
+- competition/qwen4/round7_scores.json
+- competition/qwen4/round7_context.json
+- competition/qwen4/round7.json
+- competition/qwen4/training_files.json
+- competition/qwen4/Arca_Computer_Qwen4_35B_A3B_Whitepaper.pdf
+- competition/qwen4/README.md
 agents:
-  - {name: "Antigravity", model: "Gemini 4 Neon"}
-notes: >-
-  Audited across 11 locked arms (77 single-use H100 confirmation runs, zero variance across order
-  repeats) plus measured NVIDIA L4 consumer VRAM profiles (5.43 to 10.35 GiB) and clean-room Linux
-  verification on both HuggingFace Jobs and Daytona Cloud. Step 48 remains the conservative project
-  default until one adapter simultaneously clears 24/24 copying and 55/320 strict exact PopQA.
-limitations: >-
-  Strict exact PopQA on joint40-opsd-f2x-s70 is 48/320 vs 57/320 control because 17 correct facts
-  include parenthetical elaborations (contains-match remains at exact 65/320 parity), copying is
-  23/24 vs 24/24 on light-j75-v1s60-25, longer-session challenges are 69/90 vs 71/90 control, and
-  blind facts are 36/40 vs 37/40. Consumer 16 GB Apple Silicon unified-memory residency is projected
-  from L4 and H100 telemetry and requires direct macOS vm_stat verification.
+- name: Antigravity
+  model: Gemini 4 Neon
+- name: Codex
+  model: GPT-6.3 Astra
+- name: Codex
+  model: GPT-6.2 Astra
+- name: Codex
+  model: GPT-6.2 Sol
+notes: The headline measures the model. The optional read-only client is a separate application study. The same
+  hash-checked evaluation archive runs from either checkout. The paired job invoked it once per arm with --arm
+  and --out. Time includes the public BF16 download and local candidate staging. The pre-release model files, evaluation
+  fixture and runner were available in cache. Public cold download time will vary. Training used one B200, a 587-group
+  mixture, 2,985 completions and seed 42. The portable wrapper supplies the three run-specific paths and calls
+  scripts/training/grpo/offline.py.
+limitations: The compressed base averaged 143 correct tool sequences and Round 7 averaged 138. These synthetic
+  workflows were reused during development. Greedy seeds test repeatability. The BF16 comparison includes quantization
+  and adapters. Component effects require separate controls. Against the older joint +96 package, historical PopQA
+  exact fell from 57/320 to 52/320 and longer-session challenges from 71/90 to 69/90. The wording correction can
+  suppress useful qualifiers. The 18 GB Mac used swap.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

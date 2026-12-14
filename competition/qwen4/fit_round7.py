@@ -5,6 +5,7 @@ import contextlib
 import ctypes as C
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -155,7 +156,11 @@ def server(d, model, adapter):
         "off",
         "--no-warmup",
     ]
-    with tempfile.TemporaryFile() as stream, subprocess.Popen(cmd, stdout=stream, stderr=subprocess.STDOUT) as srv:
+    env = {**os.environ, "LD_LIBRARY_PATH": "/app:" + os.environ.get("LD_LIBRARY_PATH", "")}
+    with (
+        tempfile.TemporaryFile() as stream,
+        subprocess.Popen(cmd, stdout=stream, stderr=subprocess.STDOUT, cwd="/app", env=env) as srv,
+    ):
         try:
             deadline = time.monotonic() + 240
             while time.monotonic() < deadline and srv.poll() is None:
@@ -164,7 +169,9 @@ def server(d, model, adapter):
                         break
                 time.sleep(0.25)
             else:
-                raise RuntimeError("Template server failed")
+                stream.seek(0)
+                detail = stream.read().decode(errors="replace")[-620:]
+                raise RuntimeError(f"Template server failed to start, return code {srv.poll()}\n{detail}")
             with urlopen(ENDPOINT + "/lora-adapters", timeout=10) as f:
                 rows = json.load(f)
             if {r["path"]: r["scale"] for r in rows} != {str(adapter): 1}:

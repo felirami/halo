@@ -11,7 +11,8 @@ extern "C" const char *errstr(){return last_error.c_str();}
 extern "C" Reader* open_reader(const char* model,const char* lora,int hidden,int* dims){
     try {
         llama_log_set([](ggml_log_level level,const char *s,void*){if(level==GGML_LOG_LEVEL_ERROR || level==GGML_LOG_LEVEL_WARN) std::fputs(s,stderr);},nullptr);
-        ggml_backend_load_all(); llama_backend_init();
+        // Python's executable directory differs from the pinned CUDA image's library directory.
+        ggml_backend_load_all_from_path("/app"); llama_backend_init();
         auto *r=new Reader(); r->hidden=hidden;
         auto mp=llama_model_default_params(); mp.n_gpu_layers=999; mp.lazy_mode=LLAMA_LAZY_MODE_OFF;
         r->m=llama_model_load_from_file(model,mp); if(!r->m) throw std::runtime_error("model load failed");

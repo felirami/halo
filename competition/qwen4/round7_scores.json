@@ -1,0 +1,739 @@
+{
+  "base_commit": "b9da225f323f6deb8153d9db6b7fc401abca8b73",
+  "scoring_revision": "62b1e0e5d9195fbb700a40b3eac38170ee04db9c",
+  "environment": "Halo hopper-1.3.1, one H100 80GB, public BF16 downloaded, candidate package, runner and tasks from local cache",
+  "gpu": "NVIDIA H100 80GB HBM3, 81559 MiB, 620.70.10",
+  "runner_sha256": "ddd9f92447bdf859f07e71b518a5188caac125a76008649af8df2b76c8d31ab1",
+  "eval_sha256": "056c9a9b6050d8ef1e5dd61d1620ca05249bd1ab81259a83bcaa96b6983164a6",
+  "template_sha256": "fa5c7fb06ab489f810663114f507c0473460162d89721c3b6b85081a1b65da4f",
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "timing_seconds": {
+    "base": {
+      "stage_seconds": 531.403,
+      "seconds": 1791.374
+    },
+    "compressed": {
+      "stage_seconds": 30.004,
+      "seconds": 1061.954
+    },
+    "trained": {
+      "stage_seconds": 28.526,
+      "seconds": 789.807
+    }
+  },
+  "elapsed_including_staging_seconds": 3688.711,
+  "per_seed": {
+    "exact": {
+      "base": [
+        105,
+        105,
+        105
+      ],
+      "compressed": [
+        55,
+        55,
+        55
+      ],
+      "trained": [
+        138,
+        138,
+        138
+      ]
+    },
+    "tools": {
+      "base": [
+        137,
+        137,
+        137
+      ],
+      "compressed": [
+        143,
+        143,
+        143
+      ],
+      "trained": [
+        138,
+        138,
+        138
+      ]
+    },
+    "regression": {
+      "base": [
+        21,
+        21,
+        21
+      ],
+      "compressed": [
+        7,
+        7,
+        7
+      ],
+      "trained": [
+        39,
+        39,
+        39
+      ]
+    },
+    "707": {
+      "base": [
+        5,
+        5,
+        5
+      ],
+      "compressed": [
+        4,
+        4,
+        4
+      ],
+      "trained": [
+        9,
+        9,
+        9
+      ]
+    },
+    "101": {
+      "base": [
+        21,
+        21,
+        21
+      ],
+      "compressed": [
+        16,
+        16,
+        16
+      ],
+      "trained": [
+        22,
+        22,
+        22
+      ]
+    },
+    "202": {
+      "base": [
+        23,
+        23,
+        23
+      ],
+      "compressed": [
+        10,
+        10,
+        10
+      ],
+      "trained": [
+        21,
+        21,
+        21
+      ]
+    },
+    "303": {
+      "base": [
+        24,
+        24,
+        24
+      ],
+      "compressed": [
+        18,
+        18,
+        18
+      ],
+      "trained": [
+        23,
+        23,
+        23
+      ]
+    },
+    "transfer": {
+      "base": [
+        11,
+        11,
+        11
+      ],
+      "compressed": [
+        0,
+        0,
+        0
+      ],
+      "trained": [
+        24,
+        24,
+        24
+      ]
+    }
+  },
+  "trained_vs_control": {
+    "base": [
+      {
+        "seed": 42,
+        "gains": 48,
+        "losses": 15,
+        "both_correct": 90,
+        "both_wrong": 11
+      },
+      {
+        "seed": 43,
+        "gains": 48,
+        "losses": 15,
+        "both_correct": 90,
+        "both_wrong": 11
+      },
+      {
+        "seed": 44,
+        "gains": 48,
+        "losses": 15,
+        "both_correct": 90,
+        "both_wrong": 11
+      }
+    ],
+    "compressed": [
+      {
+        "seed": 42,
+        "gains": 93,
+        "losses": 10,
+        "both_correct": 45,
+        "both_wrong": 16
+      },
+      {
+        "seed": 43,
+        "gains": 93,
+        "losses": 10,
+        "both_correct": 45,
+        "both_wrong": 16
+      },
+      {
+        "seed": 44,
+        "gains": 93,
+        "losses": 10,
+        "both_correct": 45,
+        "both_wrong": 16
+      }
+    ]
+  },
+  "runs": [
+    {
+      "arm": "base",
+      "seed": 42,
+      "panels": {
+        "regression": {
+          "n": 40,
+          "requests": 110,
+          "exact": 21,
+          "tools": 30,
+          "exact_bits": "1000010011000110100010111110001101101111",
+          "tool_bits": "1111010111101110101011111110101101101111"
+        },
+        "707": {
+          "n": 10,
+          "requests": 40,
+          "exact": 5,
+          "tools": 10,
+          "exact_bits": "0110101100",
+          "tool_bits": "1111111111"
+        },
+        "101": {
+          "n": 30,
+          "requests": 113,
+          "exact": 21,
+          "tools": 25,
+          "exact_bits": "101101111100100110111001111111",
+          "tool_bits": "101111111110101110111011111111"
+        },
+        "202": {
+          "n": 30,
+          "requests": 117,
+          "exact": 23,
+          "tools": 28,
+          "exact_bits": "101101101111111011001110111111",
+          "tool_bits": "101111111111111111101111111111"
+        },
+        "303": {
+          "n": 30,
+          "requests": 108,
+          "exact": 24,
+          "tools": 24,
+          "exact_bits": "010110111011111111111111111010",
+          "tool_bits": "010110111011111111111111111010"
+        },
+        "transfer": {
+          "n": 24,
+          "requests": 66,
+          "exact": 11,
+          "tools": 20,
+          "exact_bits": "101011100011010010000011",
+          "tool_bits": "111011100111111111011111"
+        }
+      },
+      "exact": 105,
+      "tools": 137,
+      "warm_seconds": 172.507,
+      "seconds": 606.224
+    },
+    {
+      "arm": "base",
+      "seed": 43,
+      "panels": {
+        "regression": {
+          "n": 40,
+          "requests": 110,
+          "exact": 21,
+          "tools": 30,
+          "exact_bits": "1000010011000110100010111110001101101111",
+          "tool_bits": "1111010111101110101011111110101101101111"
+        },
+        "707": {
+          "n": 10,
+          "requests": 40,
+          "exact": 5,
+          "tools": 10,
+          "exact_bits": "0110101100",
+          "tool_bits": "1111111111"
+        },
+        "101": {
+          "n": 30,
+          "requests": 113,
+          "exact": 21,
+          "tools": 25,
+          "exact_bits": "101101111100100110111001111111",
+          "tool_bits": "101111111110101110111011111111"
+        },
+        "202": {
+          "n": 30,
+          "requests": 117,
+          "exact": 23,
+          "tools": 28,
+          "exact_bits": "101101101111111011001110111111",
+          "tool_bits": "101111111111111111101111111111"
+        },
+        "303": {
+          "n": 30,
+          "requests": 108,
+          "exact": 24,
+          "tools": 24,
+          "exact_bits": "010110111011111111111111111010",
+          "tool_bits": "010110111011111111111111111010"
+        },
+        "transfer": {
+          "n": 24,
+          "requests": 66,
+          "exact": 11,
+          "tools": 20,
+          "exact_bits": "101011100011010010000011",
+          "tool_bits": "111011100111111111011111"
+        }
+      },
+      "exact": 105,
+      "tools": 137,
+      "warm_seconds": 25.191,
+      "seconds": 331.612
+    },
+    {
+      "arm": "base",
+      "seed": 44,
+      "panels": {
+        "regression": {
+          "n": 40,
+          "requests": 110,
+          "exact": 21,
+          "tools": 30,
+          "exact_bits": "1000010011000110100010111110001101101111",
+          "tool_bits": "1111010111101110101011111110101101101111"
+        },
+        "707": {
+          "n": 10,
+          "requests": 40,
+          "exact": 5,
+          "tools": 10,
+          "exact_bits": "0110101100",
+          "tool_bits": "1111111111"
+        },
+        "101": {
+          "n": 30,
+          "requests": 113,
+          "exact": 21,
+          "tools": 25,
+          "exact_bits": "101101111100100110111001111111",
+          "tool_bits": "101111111110101110111011111111"
+        },
+        "202": {
+          "n": 30,
+          "requests": 117,
+          "exact": 23,
+          "tools": 28,
+          "exact_bits": "101101101111111011001110111111",
+          "tool_bits": "101111111111111111101111111111"
+        },
+        "303": {
+          "n": 30,
+          "requests": 108,
+          "exact": 24,
+          "tools": 24,
+          "exact_bits": "010110111011111111111111111010",
+          "tool_bits": "010110111011111111111111111010"
+        },
+        "transfer": {
+          "n": 24,
+          "requests": 66,
+          "exact": 11,
+          "tools": 20,
+          "exact_bits": "101011100011010010000011",
+          "tool_bits": "111011100111111111011111"
+        }
+      },
+      "exact": 105,
+      "tools": 137,
+      "warm_seconds": 14.271,
+      "seconds": 322.13
+    },
+    {
+      "arm": "compressed",
+      "seed": 42,
+      "panels": {
+        "regression": {
+          "n": 40,
+          "requests": 119,
+          "exact": 7,
+          "tools": 33,
+          "exact_bits": "0000000000000100000001001110000100010000",
+          "tool_bits": "1111010111111111111011111110101101111101"
+        },
+        "707": {
+          "n": 10,
+          "requests": 39,
+          "exact": 4,
+          "tools": 9,
+          "exact_bits": "0110101000",
+          "tool_bits": "1111111011"
+        },
+        "101": {
+          "n": 30,
+          "requests": 116,
+          "exact": 16,
+          "tools": 27,
+          "exact_bits": "100001111100110110110000110011",
+          "tool_bits": "101111111111111111111010111111"
+        },
+        "202": {
+          "n": 30,
+          "requests": 113,
+          "exact": 10,
+          "tools": 26,
+          "exact_bits": "000010001000100100011010000111",
+          "tool_bits": "101011111110101111111111111111"
+        },
+        "303": {
+          "n": 30,
+          "requests": 115,
+          "exact": 18,
+          "tools": 28,
+          "exact_bits": "111111101001010010011011100101",
+          "tool_bits": "111111111011111111111111101111"
+        },
+        "transfer": {
+          "n": 24,
+          "requests": 65,
+          "exact": 0,
+          "tools": 20,
+          "exact_bits": "000000000000000000000000",
+          "tool_bits": "101111110111111111101011"
+        }
+      },
+      "exact": 55,
+      "tools": 143,
+      "warm_seconds": 100.259,
+      "seconds": 436.401
+    },
+    {
+      "arm": "compressed",
+      "seed": 43,
+      "panels": {
+        "regression": {
+          "n": 40,
+          "requests": 119,
+          "exact": 7,
+          "tools": 33,
+          "exact_bits": "0000000000000100000001001110000100010000",
+          "tool_bits": "1111010111111111111011111110101101111101"
+        },
+        "707": {
+          "n": 10,
+          "requests": 39,
+          "exact": 4,
+          "tools": 9,
+          "exact_bits": "0110101000",
+          "tool_bits": "1111111011"
+        },
+        "101": {
+          "n": 30,
+          "requests": 116,
+          "exact": 16,
+          "tools": 27,
+          "exact_bits": "100001111100110110110000110011",
+          "tool_bits": "101111111111111111111010111111"
+        },
+        "202": {
+          "n": 30,
+          "requests": 113,
+          "exact": 10,
+          "tools": 26,
+          "exact_bits": "000010001000100100011010000111",
+          "tool_bits": "101011111110101111111111111111"
+        },
+        "303": {
+          "n": 30,
+          "requests": 115,
+          "exact": 18,
+          "tools": 28,
+          "exact_bits": "111111101001010010011011100101",
+          "tool_bits": "111111111011111111111111101111"
+        },
+        "transfer": {
+          "n": 24,
+          "requests": 65,
+          "exact": 0,
+          "tools": 20,
+          "exact_bits": "000000000000000000000000",
+          "tool_bits": "101111110111111111101011"
+        }
+      },
+      "exact": 55,
+      "tools": 143,
+      "warm_seconds": 6.54,
+      "seconds": 296.052
+    },
+    {
+      "arm": "compressed",
+      "seed": 44,
+      "panels": {
+        "regression": {
+          "n": 40,
+          "requests": 119,
+          "exact": 7,
+          "tools": 33,
+          "exact_bits": "0000000000000100000001001110000100010000",
+          "tool_bits": "1111010111111111111011111110101101111101"
+        },
+        "707": {
+          "n": 10,
+          "requests": 39,
+          "exact": 4,
+          "tools": 9,
+          "exact_bits": "0110101000",
+          "tool_bits": "1111111011"
+        },
+        "101": {
+          "n": 30,
+          "requests": 116,
+          "exact": 16,
+          "tools": 27,
+          "exact_bits": "100001111100110110110000110011",
+          "tool_bits": "101111111111111111111010111111"
+        },
+        "202": {
+          "n": 30,
+          "requests": 113,
+          "exact": 10,
+          "tools": 26,
+          "exact_bits": "000010001000100100011010000111",
+          "tool_bits": "101011111110101111111111111111"
+        },
+        "303": {
+          "n": 30,
+          "requests": 115,
+          "exact": 18,
+          "tools": 28,
+          "exact_bits": "111111101001010010011011100101",
+          "tool_bits": "111111111011111111111111101111"
+        },
+        "transfer": {
+          "n": 24,
+          "requests": 65,
+          "exact": 0,
+          "tools": 20,
+          "exact_bits": "000000000000000000000000",
+          "tool_bits": "101111110111111111101011"
+        }
+      },
+      "exact": 55,
+      "tools": 143,
+      "warm_seconds": 5.167,
+      "seconds": 299.496
+    },
+    {
+      "arm": "trained",
+      "seed": 42,
+      "panels": {
+        "regression": {
+          "n": 40,
+          "requests": 124,
+          "exact": 39,
+          "tools": 39,
+          "exact_bits": "1111111111111111111111111111111101111111",
+          "tool_bits": "1111111111111111111111111111111101111111"
+        },
+        "707": {
+          "n": 10,
+          "requests": 39,
+          "exact": 9,
+          "tools": 9,
+          "exact_bits": "1111111011",
+          "tool_bits": "1111111011"
+        },
+        "101": {
+          "n": 30,
+          "requests": 110,
+          "exact": 22,
+          "tools": 22,
+          "exact_bits": "101111110110101110111010101111",
+          "tool_bits": "101111110110101110111010101111"
+        },
+        "202": {
+          "n": 30,
+          "requests": 108,
+          "exact": 21,
+          "tools": 21,
+          "exact_bits": "100011111110101110101110111011",
+          "tool_bits": "100011111110101110101110111011"
+        },
+        "303": {
+          "n": 30,
+          "requests": 113,
+          "exact": 23,
+          "tools": 23,
+          "exact_bits": "111010110011111110111110011111",
+          "tool_bits": "111010110011111110111110011111"
+        },
+        "transfer": {
+          "n": 24,
+          "requests": 72,
+          "exact": 24,
+          "tools": 24,
+          "exact_bits": "111111111111111111111111",
+          "tool_bits": "111111111111111111111111"
+        }
+      },
+      "exact": 138,
+      "tools": 138,
+      "warm_seconds": 4.987,
+      "seconds": 258.356
+    },
+    {
+      "arm": "trained",
+      "seed": 43,
+      "panels": {
+        "regression": {
+          "n": 40,
+          "requests": 124,
+          "exact": 39,
+          "tools": 39,
+          "exact_bits": "1111111111111111111111111111111101111111",
+          "tool_bits": "1111111111111111111111111111111101111111"
+        },
+        "707": {
+          "n": 10,
+          "requests": 39,
+          "exact": 9,
+          "tools": 9,
+          "exact_bits": "1111111011",
+          "tool_bits": "1111111011"
+        },
+        "101": {
+          "n": 30,
+          "requests": 110,
+          "exact": 22,
+          "tools": 22,
+          "exact_bits": "101111110110101110111010101111",
+          "tool_bits": "101111110110101110111010101111"
+        },
+        "202": {
+          "n": 30,
+          "requests": 108,
+          "exact": 21,
+          "tools": 21,
+          "exact_bits": "100011111110101110101110111011",
+          "tool_bits": "100011111110101110101110111011"
+        },
+        "303": {
+          "n": 30,
+          "requests": 113,
+          "exact": 23,
+          "tools": 23,
+          "exact_bits": "111010110011111110111110011111",
+          "tool_bits": "111010110011111110111110011111"
+        },
+        "transfer": {
+          "n": 24,
+          "requests": 72,
+          "exact": 24,
+          "tools": 24,
+          "exact_bits": "111111111111111111111111",
+          "tool_bits": "111111111111111111111111"
+        }
+      },
+      "exact": 138,
+      "tools": 138,
+      "warm_seconds": 6.873,
+      "seconds": 258.558
+    },
+    {
+      "arm": "trained",
+      "seed": 44,
+      "panels": {
+        "regression": {
+          "n": 40,
+          "requests": 124,
+          "exact": 39,
+          "tools": 39,
+          "exact_bits": "1111111111111111111111111111111101111111",
+          "tool_bits": "1111111111111111111111111111111101111111"
+        },
+        "707": {
+          "n": 10,
+          "requests": 39,
+          "exact": 9,
+          "tools": 9,
+          "exact_bits": "1111111011",
+          "tool_bits": "1111111011"
+        },
+        "101": {
+          "n": 30,
+          "requests": 110,
+          "exact": 22,
+          "tools": 22,
+          "exact_bits": "101111110110101110111010101111",
+          "tool_bits": "101111110110101110111010101111"
+        },
+        "202": {
+          "n": 30,
+          "requests": 108,
+          "exact": 21,
+          "tools": 21,
+          "exact_bits": "100011111110101110101110111011",
+          "tool_bits": "100011111110101110101110111011"
+        },
+        "303": {
+          "n": 30,
+          "requests": 113,
+          "exact": 23,
+          "tools": 23,
+          "exact_bits": "111010110011111110111110011111",
+          "tool_bits": "111010110011111110111110011111"
+        },
+        "transfer": {
+          "n": 24,
+          "requests": 72,
+          "exact": 24,
+          "tools": 24,
+          "exact_bits": "111111111111111111111111",
+          "tool_bits": "111111111111111111111111"
+        }
+      },
+      "exact": 138,
+      "tools": 138,
+      "warm_seconds": 4.227,
+      "seconds": 244.366
+    }
+  ]
+}

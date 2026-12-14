@@ -75,6 +75,8 @@ PEFT adapts attention (`q_proj`, `k_proj`, `v_proj`, `o_proj`) and GatedDeltaNet
 
 ### Qwen 4 35B tool-use recipe
 
+The [Round 7 release guide](../../competition/qwen4/README.md) covers the final Halo 1.3.1 GRPO stage with Transformers 5.26.0 and its separate evaluator. The following SFT notes document the earlier Halo 1.3.0 parent.
+
 [Qwen4 35B tool use and compression](qwen4_tool_use.md) records the checkpoint lineage, paired evaluations and open questions for the competition project.
 
 `competition/qwen4/qwen4_sft.py` registers the Qwen 4 MoE text loader for the competition image's Transformers 5.24.1. The backport uses the Transformers 5.26.0 text model and the existing `qwen4_exp_text` checkpoint conversion. `competition/qwen4/modal_lora.py` stages the pinned `Qwen/Qwen4-35B-A3B` checkpoint and presents its text config and compatibility tokenizer to Halo SFT.

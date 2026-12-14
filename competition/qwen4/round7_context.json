@@ -1,0 +1,238 @@
+{
+  "protocol": "Historical context only. No entry here is a seed of the matched BF16 evaluation.",
+  "training": {
+    "gpu": "NVIDIA B200",
+    "halo_image": "public.ecr.aws/whitecircle/halo@sha256:39d39e7723e36bf058bca327ad781db7e6ac642de19c88b39a628b91f114337f",
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "out_proj"
+    ],
+    "kl_beta": 0.04,
+    "lr": 3e-06,
+    "n_groups": 587,
+    "n_completions": 2985,
+    "train_jsonl_sha256": "2b8329e9d02d18f3804b6f1594fc52e9d10bc33c056e01ecaa938812bd5eec69",
+    "elapsed_s": 1434.0
+  },
+  "reconstruction": {
+    "method": "Rebuild mixture from scored inputs, compose saved step-70 delta with joint +96, export b13004 GGUF on CPU, refit rank-3 wording adapter on H100. Reuses the compressed base and the trained delta.",
+    "training_mixture_sha256": "2b8329e9d02d18f3804b6f1594fc52e9d10bc33c056e01ecaa938812bd5eec69",
+    "adapters": {
+      "tool": {
+        "file": "joint40-step70.f16.gguf",
+        "sha256": "2a51faecaddb280e88fae7534a50f168665fa0d6397e46e34d66eb65c222f025",
+        "byte_identical": true,
+        "tensors": 140,
+        "tensors_with_differences": 0
+      },
+      "word": {
+        "file": "concise-r3-paren-only.f16.gguf",
+        "sha256": "a9f9cfc093a0cfebca4c1af4cccd664dc41d85b5145b8be574d468cd83cb85ae",
+        "byte_identical": true,
+        "tensors": 2,
+        "tensors_with_differences": 0
+      }
+    }
+  },
+  "overlap": {
+    "method": "Maximum word-set Jaccard similarity, lowercase Unicode word tokens, train vs 164 scored user requests. Last user turn for GRPO, every user turn for ancestor SFT. Lexical screening cannot rule out shared structure.",
+    "grpo": {
+      "dataset/train_joint40_587.jsonl": 0.23333333333333334,
+      "dataset/sources/train_grpo.jsonl": 0.22916666666666666,
+      "dataset/sources/train_grpo_v3_balanced.jsonl": 0.23333333333333334,
+      "dataset/sources/v3_wc_scored.jsonl": 0.23333333333333334,
+      "dataset/sources/r7_wc_scored.jsonl": 0.1590909090909091
+    },
+    "sft": {
+      "dataset/ancestors/initial.jsonl": 0.22580645161290322,
+      "dataset/ancestors/refine.jsonl": 0.21875,
+      "dataset/ancestors/precision.jsonl": 0.21875,
+      "dataset/ancestors/choice.jsonl": 0.21875,
+      "dataset/ancestors/joint96.jsonl": 0.21875
+    },
+    "round3_round7_training_prompts_reused": 113
+  },
+  "historical_control": {
+    "label": "joint +96 on earlier base and rank-2 wording",
+    "bytes": 13736356768,
+    "cold": [
+      69,
+      39,
+      23
+    ],
+    "long": [
+      71,
+      39,
+      20
+    ],
+    "copy_24": 21,
+    "dev_168": 128,
+    "practice_24": 8,
+    "blind_arith_40": 40,
+    "blind_facts_40": 37
+  },
+  "historical_round7": {
+    "package_bytes": 13647568288,
+    "delta_bytes_vs_control": -88788480,
+    "ready_vram_mib": 11003,
+    "cold_x3": [
+      [
+        69,
+        39,
+        23
+      ],
+      [
+        69,
+        39,
+        23
+      ],
+      [
+        69,
+        39,
+        23
+      ]
+    ],
+    "cold_707_x3": [
+      9,
+      9,
+      9
+    ],
+    "combined_x3": [
+      [
+        69,
+        39,
+        23
+      ],
+      [
+        69,
+        39,
+        23
+      ],
+      [
+        69,
+        39,
+        23
+      ]
+    ],
+    "dev_tools": {
+      "practice": 9,
+      "legacy_dev": 23,
+      "copy": 23,
+      "records": 18,
+      "spans": 17,
+      "ranking": 23,
+      "history": 19
+    },
+    "dev_tools_total": 132,
+    "copy_24": 23,
+    "dev_facts_96": 37,
+    "mmlu_240": {
+      "n": 240,
+      "a": 186,
+      "b": 194,
+      "gains": 13,
+      "losses": 5,
+      "delta_pp": 3.33,
+      "ci95_lo_pp": -0.11,
+      "ci95_hi_pp": 6.78
+    },
+    "popqa_320": {
+      "n": 320,
+      "a": 57,
+      "b": 52,
+      "gains": 1,
+      "losses": 6,
+      "delta_pp": -1.56,
+      "ci95_lo_pp": -3.18,
+      "ci95_hi_pp": 0.05
+    },
+    "popqa_contains_320": 60,
+    "reason80_256": {
+      "n": 80,
+      "a": 64,
+      "b": 71,
+      "gains": 11,
+      "losses": 4,
+      "delta_pp": 8.75,
+      "ci95_lo_pp": -0.6,
+      "ci95_hi_pp": 18.1
+    },
+    "blind_arith_40": 40,
+    "blind_facts_40": 38
+  },
+  "client_l4": {
+    "fresh": {
+      "paired": 96,
+      "before": 41,
+      "after": 49,
+      "net": 8,
+      "both_correct": 36,
+      "exact_two_sided": 0.09625244140625
+    },
+    "hf": {
+      "paired": 96,
+      "before": 44,
+      "after": 55,
+      "net": 11,
+      "both_correct": 38,
+      "exact_two_sided": 0.03468966484069824
+    },
+    "repeats": [
+      {
+        "order": "combined",
+        "challenge": 87,
+        "regression": 39,
+        "transfer": 23
+      },
+      {
+        "order": "cold",
+        "challenge": 87,
+        "regression": 39,
+        "transfer": 23
+      },
+      {
+        "order": "combined",
+        "challenge": 87,
+        "regression": 39,
+        "transfer": 23
+      },
+      {
+        "order": "cold",
+        "challenge": 87,
+        "regression": 39,
+        "transfer": 23
+      },
+      {
+        "order": "combined",
+        "challenge": 87,
+        "regression": 39,
+        "transfer": 23
+      },
+      {
+        "order": "cold",
+        "challenge": 87,
+        "regression": 39,
+        "transfer": 23
+      }
+    ]
+  },
+  "mac_m3_pro_18gb": {
+    "combined_bytes": 13647568288,
+    "steady_200_token_per_second": 34.504952761159146,
+    "swap_change_mib": 4052.94
+  },
+  "cloud_reference": {
+    "model": "qwen/qwen4-35b-a3b",
+    "provider_pinned": "Alibaba",
+    "providers_seen": {
+      "Alibaba": 1704
+    },
+    "total_calls": 1704,
+    "prompt_tokens": 812684,
+    "completion_tokens": 70302,
+    "total_cost_usd": 0.05046
+  }
+}
