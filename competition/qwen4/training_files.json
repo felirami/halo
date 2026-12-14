@@ -1,0 +1,46 @@
+{
+  "model/joint96/adapter_config.json": {
+    "bytes": 1187,
+    "sha256": "def98f27d680ff55cbc41c58734ecd58daa6c043a77c59ca3b529dfe066f88e5"
+  },
+  "model/joint96/adapter_model.safetensors": {
+    "bytes": 6891976,
+    "sha256": "d3a7bfc558fed33ea4c5789a6f16c08fbcbbe29447383ecabaa86205a6a80ba9"
+  },
+  "model/step70/adapter_config.json": {
+    "bytes": 1166,
+    "sha256": "6931d49ace5b9897cef0f17d38cb5aabe8b5fee4fd4a3a2b4185b71d90b46419"
+  },
+  "model/step70/adapter_model.safetensors": {
+    "bytes": 6408560,
+    "sha256": "e735919c34e459c7e63f70658dfb38f5c5a39b8c44e25b39e4f1fef5417fadbb"
+  },
+  "model/composed/adapter_config.json": {
+    "bytes": 1203,
+    "sha256": "330a096dc0e5c702a96d96a4aa1a49bab9ac8f94cc90b908e1b0ecebb4c8e00c"
+  },
+  "model/composed/adapter_model.safetensors": {
+    "bytes": 13289976,
+    "sha256": "9f32f62bd66ce26ed0b494eb59b0da2c1c0b2be6a7fe41e5c45a94486e6ede75"
+  },
+  "dataset/train_joint40_587.jsonl": {
+    "bytes": 1300968,
+    "sha256": "2b8329e9d02d18f3804b6f1594fc52e9d10bc33c056e01ecaa938812bd5eec69"
+  },
+  "dataset/sources/train_grpo.jsonl": {
+    "bytes": 823868,
+    "sha256": "05e005e187ce81130775c0ef6750c2fc583b7a96245a02262ecee37045332641"
+  },
+  "dataset/sources/train_grpo_v3_balanced.jsonl": {
+    "bytes": 1016121,
+    "sha256": "4fd703f6cf8887a40672cb5873949f199fe6eee574a6ca4f5eb6ae0db5087740"
+  },
+  "dataset/sources/v3_wc_scored.jsonl": {
+    "bytes": 475399,
+    "sha256": "a2aabd2e13de46f545124666710b83fd2d71845ded93e56d40d17422a66fc5c8"
+  },
+  "dataset/sources/r7_wc_scored.jsonl": {
+    "bytes": 602271,
+    "sha256": "fa66e3cf6b1a5b72a50eb2eca5612494bd6028bf3d8e98c247ca956e0031af01"
+  }
+}

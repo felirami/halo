@@ -1,0 +1,52 @@
+{
+  "repo": "felirami/qwen4-halo-round7",
+  "dataset": "felirami/qwen4-halo-round7-training",
+  "image": "ghcr.io/ggml-org/llama.cpp@sha256:091da9235dfb3f858649605f6fdc326ec41d8b0babb9ce510acff982b9745087",
+  "template": "fa5c7fb06ab489f810663114f507c0473460162d89721c3b6b85081a1b65da4f",
+  "eval_sha256": "056c9a9b6050d8ef1e5dd61d1620ca05249bd1ab81259a83bcaa96b6983164a6",
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "package": {
+    "A": {
+      "file": "qwen4-nonexp-zb-imatrix-iq4xs-v1.gguf",
+      "bytes": 13632784832,
+      "sha256": "0721dcee593218dc93bee6eeb9c07b70dae9ef1fcdc8a6327d99868bf66b5ad7"
+    },
+    "tool": {
+      "file": "joint40-step70.f16.gguf",
+      "bytes": 13280832,
+      "sha256": "2a51faecaddb280e88fae7534a50f168665fa0d6397e46e34d66eb65c222f025"
+    },
+    "word": {
+      "file": "concise-r3-paren-only.f16.gguf",
+      "bytes": 1502624,
+      "sha256": "a9f9cfc093a0cfebca4c1af4cccd664dc41d85b5145b8be574d468cd83cb85ae"
+    }
+  },
+  "original": {
+    "ref1": {
+      "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+      "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+      "file": "BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf",
+      "bytes": 36113704416,
+      "sha256": "395c2816afa6350a6ad980d892c562912962d59c3057bde68c186536ead23bf1"
+    },
+    "ref2": {
+      "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+      "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+      "file": "BF16/Qwen4-35B-A3B-BF16-00002-of-00003.gguf",
+      "bytes": 35736365888,
+      "sha256": "9a246475f213489e57de82cea4838838f71d82c18dd084ac237107172d21d61f"
+    },
+    "ref3": {
+      "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+      "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+      "file": "BF16/Qwen4-35B-A3B-BF16-00003-of-00003.gguf",
+      "bytes": 40960917696,
+      "sha256": "44bd68cdb9d018921156a0f8616163ca89876c37f61152f8ecb88f6496d11dc9"
+    }
+  }
+}
