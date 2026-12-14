@@ -110,10 +110,9 @@ H100 runs under the locked protocol.
 `nonexp-zb-imatrix-iq4xs` lives at `halo-nonexp-rd1/v1/models/qwen4-nonexp-zb-imatrix-iq4xs-v1.gguf`
 with SHA-256 `0721dcee593218dc93bee6eeb9c07b70dae9ef1fcdc8a6327d99868bf66b5ad7`. It saves 95.68 MB on
 disk and 92 MiB of ready GPU VRAM. It beats control on cold challenges, longer-session challenges,
-longer-session transfer, and 256-token arithmetic. It matches MMLU on 240/240 questions and blind
-tests on 80/80 questions, with 318/320 exact PopQA matches and 319/320 contains-matches (paired 95%
-CI -1.49 to +0.24 pp). Copying at 21/24 and longer-session transfer at 21/24 stem from the adapter
-rather than quantization.
+longer-session transfer and 256-token arithmetic. Outcome agreement with the control was 240/240
+on MMLU and 80/80 on the blind questions. Exact PopQA accuracy fell from 57/320 to 55/320.
+The two models agreed on the correctness of 318/320 exact and 319/320 alias-containment grades.
 
 ## Zero-butterfly Layer 39 and Halo 1.3.1 Offline GRPO with WhiteCircle
 
@@ -139,14 +138,14 @@ It lifted MMLU to 190/240 and arithmetic to 68/80, while PopQA fell to 49/320 an
 
 ### Halo 1.3.1 Offline GRPO with WhiteCircle
 
-Using the pinned `blackwell-1.3.1` image on B200 workers, we generated three rounds of strictly
-disjoint contrastive data: 202 Round 1 quantized-rollout groups (1,296 completions), 160 Round 2
+Using the pinned `blackwell-1.3.1` image on B200 workers, we generated three rounds of
+contrastive data, including 202 Round 1 quantized-rollout groups (1,296 completions), 160 Round 2
 tool-discipline groups (880 completions), and 225 Round 3 factual-retention and long-session
-anti-wrapper groups (160 disjoint short-answer facts plus 65 `gwc3_*` groups sampled on
+anti-wrapper groups (160 short-answer facts plus 65 `gwc3_*` groups sampled on
 `nonexp-zb-imatrix-iq4xs + light-j75-v1s60-25`, with zero overlap across all 332 eval/dev tool tasks
-and 586 eval/dev/blind fact entities). All 587 unique groups were scored with WhiteCircle `view: full`
+and 586 eval/dev/blind fact entities). Those 587 campaign groups were scored with WhiteCircle `view: full`
 checklist policies (Round 3 mean WhiteCircle score 1.000 on exact replies vs 0.820 on non-exact facts
-and 0.798 on wrapped tool outputs) and blended 70/30 with verifiable rewards before training
+and 0.798 on wrapped tool outputs) with 70% verifiable and 30% checklist weight before training
 `r=16, alpha=32` attention LoRAs:
 
 | Configuration | Combined bytes | Ready VRAM | Copy /24 | Cold `[chal/90, orig/40, tr/24]` | Longer `[chal/90, orig/40, tr/24]` | Facts /320 | MMLU /240 | Arith `@256` | Blind `@256` |
@@ -212,8 +211,8 @@ per-tensor LoRA scaling in `llama.cpp b13004`, setting `alpha=48` composed exact
 140-tensor `13.28 MB` F16 GGUF with zero SVD error at 13,647,067,552 bytes (`-89.29 MB`, `10,907 MiB`
 VRAM). Across seven fresh H100 runs, `joint40-opsd-f2x-s70` reached `194/240` MMLU (+8 vs control),
 `72/80` arithmetic at 256 tokens (+10.0 pp, paired 95% CI +0.39 to +19.61 pp), `9/10` on seed `707`,
-`40/40` blind arithmetic, `65/320` PopQA contains parity (`48/320` exact due to 17 parenthetical
-elaborations), `132/168` dev tools (`23/24` copying, `9/24` practice), and exact zero-drift
+`40/40` blind arithmetic, `65/320` PopQA alias containment (`48/320` exact due to 17 parenthetical
+elaborations), `132/168` dev tools (`23/24` copying, `9/24` practice), and equal aggregate scores of
 `69, 39, 23` across all three cold and all three longer-session repeats.
 
 A follow-up five-way polish sweep confirmed `joint40-opsd-f2x-s70` sits at its local optimum.
@@ -221,10 +220,11 @@ Raising the wording adapter scale to 1.75 or 2.0 left dev facts invariant at `28
 `39/96` contains. Transplanting `light-j75-v1s60-25` onto `joint40-s70` linear-attention layers
 dropped dev tools to `125/168` and copying to `20/24`, confirming cross-layer co-adaptation.
 
-In `halo-qwen4-round7-onpolicy`, we sampled 304 disjoint on-policy groups directly from
+In `halo-qwen4-round7-onpolicy`, we sampled 304 on-policy groups directly from
 `zb-iq4xs + joint40-opsd-f2x-s70`. That set included 192 `fact4_*` prompts capturing 40/192 greedy
 wraps and 31 parentheticals, plus 112 `gwc4_*` 1-step and 2-step messy-copy groups scored by
-WhiteCircle at 1.000 exact versus 0.756 non-exact. Conservative attention-only GRPO at
+WhiteCircle. The fact prompts include 113 from Round 3 with matching target answers.
+Round 7 fact completions averaged 1.000 checklist score on exact answers and 0.756 on misses. Conservative attention-only GRPO at
 `kl_beta=0.06` and `lr=1.5e-6` fixed `copy-dev-wallpaper-02-0`, shifted a 2-step stop threshold
 onto `copy-dev-wallpaper-01-1`, and kept `dev_facts` at `27` to `29/96`.
 
@@ -236,12 +236,13 @@ parentheses. It flipped 7/8 held-out wrapped facts with a `+7.51` median logit s
 `+0.15` on tool-arg parentheses. On dev screening, `dev_facts` jumped from `28/96` to `37/96` with
 `0/168` tool status diffs. Across seven fresh H100 confirmation runs at `13,647,568,288` bytes and
 `11,003 MiB` VRAM, completing 84 audited single-use H100 runs across 12 locked arms,
-`zb-iq4xs + j40-opsd-s70 + concise-r3` preserved zero-drift `69, 39, 23` in both orders, `9/10`
-seed `707`, `194/240` MMLU, and `71/80` arithmetic at 256 tokens. Strict exact PopQA rose to
-`52/320` with paired 95% CI `-3.18` to `+0.05` pp, and blind facts rose to `38/40` for `78/80`
+`zb-iq4xs + j40-opsd-s70 + concise-r3` produced the same counts of `69, 39, 23` in both orders, `9/10`
+seed `707`, `194/240` MMLU, and `71/80` arithmetic at 256 tokens. Strict exact PopQA rose from 48/320 with r2
+to 52/320 with r3, below the control at 57/320. The paired interval against control was
+−3.18 to +0.05 percentage points. Blind facts rose to `38/40` for `78/80`
 combined Blind80@256.
 
-Head-to-head benchmarks in `halo-qwen4-next/ORIGINAL_BENCHMARK.md` tested our `13.65 GB` package
+A separate historical comparison tested the preceding r2 package
 against original `Qwen/Qwen4-35B-A3B` baselines. Original `112.81 GB` BF16 in `llama.cpp` used
 `66,971 MiB` peak H100 VRAM and scored `21/40` original tools and `199/240` MMLU. Alibaba's official
 cloud API on OpenRouter scored `17/40` original tools, `14/24` transfer, `74/90` challenges, `62/168`
@@ -249,6 +250,20 @@ dev tools, `196/240` MMLU, `53/80` arithmetic, `35/40` blind arithmetic, `38/40`
 `73/320` PopQA with `79` contains across 1,704 calls. The unadapted `13.63 GB` compressed base scored
 `7/40` original tools, `0/24` transfer, `38/90` challenges, `11/168` dev tools, `186/240` MMLU,
 `54/80` arithmetic, `38/40` blind arithmetic, `35/40` blind facts, and `49/320` PopQA with `60`
-contains. Halo post-training lifted every metric above the unadapted base and surpassed Alibaba's
-official cloud API across tool use and arithmetic. PopQA open recall at `65` versus `79` contains and
-challenges at `69` versus `74` measure the remaining cost of `8.27×` compression.
+contains. The cloud service and local runtime had different serving conditions. These data
+do not isolate the effects of compression or training. See the [Round 7 evaluation](../../competition/qwen4/README.md)
+for the matched local comparison.
+
+## December 13 application follow-up
+
+The [optional client](../../competition/qwen4/read_only_client/README.md) supports
+read-only, unordered single-record lookups. The Round 7 files stayed at 13,647,568,288 bytes.
+On L4, the client increased exact completions on 96 new multi-criterion requests from 41 to 49
+relative to the earlier two-slot client, with 13 gains and five losses. Summed request time
+rose 10.6%. Three cold and three longer runs kept 87/90 challenges, 39/40 original tools and
+23/24 transfer. Longer sessions improved from 9/24 to 12/24 on practice. These are client measurements under a different protocol from the H100 results above.
+
+In a separate test, documenting which tool and argument accepts each returned identifier
+raised linked lookups from 1/48 to 29/48. On new services with two possible links, the same
+documentation raised linked lookups from 8/48 to 23/48 and held direct lookups at 23/24.
+These comparisons require known service contracts. This experiment left weights and defaults unchanged.

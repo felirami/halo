@@ -42,5 +42,29 @@
   "dataset/sources/r7_wc_scored.jsonl": {
     "bytes": 602271,
     "sha256": "fa66e3cf6b1a5b72a50eb2eca5612494bd6028bf3d8e98c247ca956e0031af01"
+  },
+  "model/auxiliary/qwen4-concise-role-r2.f16.gguf": {
+    "bytes": 1001888,
+    "sha256": "dc11659b217a1253285e7d97a8189e131773fc345e88b782e3776c2590af4dcf"
+  },
+  "dataset/ancestors/initial.jsonl": {
+    "bytes": 1230705,
+    "sha256": "9e1b20bc6ae6b49d8d4566e9f256d08df56cc1440d408c0bd541c68a9c8b7da7"
+  },
+  "dataset/ancestors/refine.jsonl": {
+    "bytes": 660730,
+    "sha256": "24e98f9d22bed852804b218877cbf48ce27f850640766b4a85ffa9eeba8823df"
+  },
+  "dataset/ancestors/precision.jsonl": {
+    "bytes": 1665957,
+    "sha256": "f7c7554500c10a909d2bb0b89c92c554cae12f12a8c59d8a948c7fc621f58f2f"
+  },
+  "dataset/ancestors/choice.jsonl": {
+    "bytes": 580683,
+    "sha256": "4360cfa0d285a2479a5d38f23db059c37919c992eec36d03f20b6f92dd7068ba"
+  },
+  "dataset/ancestors/joint96.jsonl": {
+    "bytes": 1228713,
+    "sha256": "5d0f3849bc723e02825206a29c13d0bcee50c38302db36bf598c65deb34491e0"
   }
 }
